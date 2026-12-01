@@ -580,7 +580,8 @@ export const isValidPatientName = (value: string): boolean =>
 const EXPECTED_QUESTIONS = 8;
 
 /**
- * Оценка прогресса по числу ответов: backend прогресс не отдаёт (ВЗ-3).
+ * Оценка прогресса по числу ответов: backend прогресс не отдаёт (ВЗ-3),
+ * но присылает ожидаемое число шагов сценария (`progress_total`).
  *
  * До завершения не доходит до единицы: показать пациенту «100 %» и задать
  * ещё вопрос — хуже, чем немного занизить.
@@ -588,8 +589,9 @@ const EXPECTED_QUESTIONS = 8;
 export const estimateProgress = (
   answered: number,
   finished: boolean,
+  expected: number = EXPECTED_QUESTIONS,
 ): number => {
   if (finished) return 1;
 
-  return Math.min(0.95, answered / EXPECTED_QUESTIONS);
+  return Math.min(0.95, answered / Math.max(1, expected));
 };

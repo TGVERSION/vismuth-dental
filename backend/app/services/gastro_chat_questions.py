@@ -62,11 +62,25 @@ GASTRO_CHAT_QUESTIONS = {
         'choice_only': True,
         'heading': 'Сахарный диабет',
         'section': 'chronic_conditions',
-        'next': 'diabetes_details',
+        'next': 'diabetes_duration',
         'next_by_choice': {
             'no': 'thyroid',
             'unknown': 'thyroid',
         },
+    },
+    'diabetes_duration': {
+        'text': 'Как давно у вас диабет?',
+        'choices': [],
+        'heading': 'Диабет: давность',
+        'section': 'chronic_conditions',
+        'next': 'diabetes_meds',
+    },
+    'diabetes_meds': {
+        'text': 'Какие препараты или инсулин вы принимаете? С дозировкой.',
+        'choices': [],
+        'heading': 'Диабет: лечение',
+        'section': 'chronic_conditions',
+        'next': 'thyroid',
     },
     'diabetes_details': {
         'text': 'Как давно у вас диабет и какие препараты вы принимаете?',
@@ -85,11 +99,27 @@ GASTRO_CHAT_QUESTIONS = {
         'choice_only': True,
         'heading': 'Заболевания щитовидной железы',
         'section': 'chronic_conditions',
-        'next': 'thyroid_details',
+        'next': 'thyroid_disease',
         'next_by_choice': {
             'no': 'chronic',
             'unknown': 'chronic',
         },
+    },
+    'thyroid_disease': {
+        'text': 'Какое заболевание щитовидной железы?',
+        'choices': [],
+        'heading': 'Щитовидная железа: заболевание',
+        'section': 'chronic_conditions',
+        'next': 'thyroid_meds',
+    },
+    'thyroid_meds': {
+        'text': 'Какие препараты вы принимаете? С дозировкой.',
+        'choices': [
+            {'value': 'no_meds', 'label': 'Препараты не принимаю'},
+        ],
+        'heading': 'Щитовидная железа: лечение',
+        'section': 'chronic_conditions',
+        'next': 'chronic',
     },
     'thyroid_details': {
         'text': (
@@ -218,6 +248,33 @@ GASTRO_CHAT_QUESTIONS = {
         ],
         'negative_text': 'Такие заболевания у родственников не известны',
         'heading': 'Наследственность',
+        'section': 'family_anamnesis',
+        'next': 'patient_info',
+    },
+    'medications_doses': {
+        'text': (
+            'Укажите дозировки препаратов из списка выше — по порядку, как вы их '
+            'назвали. Например: 20 мг, 1 таблетка, 2 капсулы. Названия повторять '
+            'не нужно.'
+        ),
+        'choices': [
+            {'value': 'unknown', 'label': 'Не помню дозировки'},
+        ],
+        'heading': 'Дозировки препаратов',
+        'section': 'medications',
+        'next': 'allergy',
+    },
+    'weight_details': {
+        'text': 'На сколько килограммов изменился вес и за какой срок?',
+        'choices': [],
+        'heading': 'Изменение веса: подробности',
+        'section': 'complaints',
+        'next': 'family_history',
+    },
+    'family_details': {
+        'text': 'У кого из родственников и какое заболевание?',
+        'choices': [],
+        'heading': 'Наследственность: подробности',
         'section': 'family_anamnesis',
         'next': 'patient_info',
     },

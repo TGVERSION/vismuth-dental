@@ -89,6 +89,10 @@ class StepDescriptorResponse(BaseModel):
         default=None,
         description="Лимит длины текстового ответа на этом шаге (символы).",
     )
+    progress_total: Optional[int] = Field(
+        default=None,
+        description="Ожидаемое число шагов сценария — для шкалы прогресса (ВЗ-3).",
+    )
     appointment_date: Optional[str] = None
     appointment_time: Optional[str] = None
     code: Optional[str] = Field(

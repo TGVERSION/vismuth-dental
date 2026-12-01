@@ -21,6 +21,7 @@ class StepDescriptor:
     date_min: Optional[str] = None
     date_max: Optional[str] = None
     max_length: Optional[int] = None
+    progress_total: Optional[int] = None
     appointment_date: Optional[str] = None
     appointment_time: Optional[str] = None
     code: Optional[str] = None

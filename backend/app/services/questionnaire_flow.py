@@ -44,12 +44,17 @@ StepKey = Literal[
     "pressure",
     "pressure_meds",
     "diabetes",
+    "diabetes_duration",
+    "diabetes_meds",
     "diabetes_details",
     "thyroid",
+    "thyroid_disease",
+    "thyroid_meds",
     "thyroid_details",
     "surgery_trauma",
     "pregnancy_now",
     "medications",
+    "medications_doses",
     "chronic",
     "allergy",
     "allergy_reaction",
@@ -60,7 +65,9 @@ StepKey = Literal[
     "stool_change_onset",
     "stool_impurities",
     "weight_changes",
+    "weight_details",
     "family_history",
+    "family_details",
     "repeat_change",
     "repeat_compliance",
     "repeat_side_effects",
@@ -174,6 +181,40 @@ async def uses_new_gastro_anamnesis(db: AsyncSession, questionnaire: Questionnai
     return is_primary_gastro(specialization, questionnaire.visit_type) and is_new_gastro_anamnesis(questionnaire)
 
 
+_NEGATIVE_MEDICATIONS = frozenset({
+    "нет", "не принимаю", "ничего не принимаю", "никакие", "нет препаратов",
+    "не принимаю препараты", "ничего", "нет лекарств",
+})
+_RELATIVE_RE = re.compile(
+    r"мам|мать|матер|отец|отц|пап|сестр|брат|бабуш|дедуш|сын|дочь|дочер|тёт|тет|дяд|родствен",
+    re.IGNORECASE,
+)
+
+
+def has_number(text: str | None) -> bool:
+    return re.search(r"\d", text or "") is not None
+
+
+def is_negative_medications_answer(text: str | None) -> bool:
+    normalized = normalized_question(text)
+    return normalized in _NEGATIVE_MEDICATIONS or normalized.startswith("нет ")
+
+
+def mentions_relative(text: str | None) -> bool:
+    return bool(_RELATIVE_RE.search(text or ""))
+
+
+_NEGATIVE_OR_UNKNOWN = frozenset({
+    "нет", "не было", "не знаю", "не помню", "без изменений", "не менялся",
+    "не изменился", "не отмечаю", "ничего", "не отмечал", "не отмечала",
+})
+
+
+def is_negative_or_unknown_answer(text: str | None) -> bool:
+    normalized = normalized_question(text)
+    return normalized in _NEGATIVE_OR_UNKNOWN or normalized.startswith("нет ") or normalized.startswith("нет,")
+
+
 def is_valid_appointment_time(value: str) -> bool:
     """Любое HH:MM (00:00–23:59)."""
     return _APPOINTMENT_TIME_RE.fullmatch(value) is not None
@@ -280,12 +321,28 @@ async def build_step_descriptor(
     if questionnaire.kind == 'general' and questionnaire.current_step == 'guard_stopped':
         return stopped_descriptor()
     descriptor = await _build_step_descriptor(db, questionnaire)
+    if questionnaire.kind == 'general':
+        descriptor.progress_total = await expected_progress_total(db, questionnaire)
     if (questionnaire.kind == 'general' and questionnaire.id
             and questionnaire.status == 'in_progress' and questionnaire.current_step in GUARDED_STEPS):
         notice = guard_notice(await load_answers(db, questionnaire.id), questionnaire.current_step)
         if notice:
             descriptor.text = notice + '\n\n' + (descriptor.text or '')
     return descriptor
+
+
+async def expected_progress_total(db: AsyncSession, questionnaire: Questionnaire) -> int:
+    """Сколько шагов примерно осталось до конца — для шкалы прогресса.
+
+    Backend прогресс не отдаёт (ВЗ-3), фронт считает долю по числу ответов.
+    Без ожидаемого числа шкала упиралась в 95% на 8-м ответе.
+    """
+    if questionnaire.kind != 'general':
+        return 14
+    specialization = await specialization_name(db, questionnaire.specialization_id)
+    if is_primary_gastro(specialization, questionnaire.visit_type):
+        return 20
+    return 14
 
 
 async def _build_step_descriptor(
@@ -915,7 +972,19 @@ async def apply_answer(
         await add_answer(db, questionnaire, step_key=step_key, kind="answer",
                          question_text=question['text'], answer_text=answer_text,
                          choice=choice or ("none" if none_answer else None))
-        questionnaire.current_step = question.get('next_by_choice', {}).get(next_choice, question['next'])
+        next_step = question.get('next_by_choice', {}).get(next_choice, question['next'])
+        if await uses_new_gastro_anamnesis(db, questionnaire):
+            if (step_key == "weight_changes" and next_choice not in {"none", "unknown"}
+                    and text_value and not has_number(answer_text)
+                    and not is_negative_or_unknown_answer(answer_text)):
+                # Сказал «вес изменился», но без килограммов и срока — уточняем.
+                next_step = "weight_details"
+            elif (step_key == "family_history" and next_choice not in {"none", "unknown"}
+                    and text_value and not mentions_relative(answer_text)
+                    and not is_negative_or_unknown_answer(answer_text)):
+                # Не назвал, у кого из родственников, — уточняем.
+                next_step = "family_details"
+        questionnaire.current_step = next_step
 
     elif step_key in {"medications", "chronic", "allergy", "repeat_side_effects"}:
         chip_labels: dict[str, str] = {}
@@ -945,7 +1014,10 @@ async def apply_answer(
         )
         if step_key == "medications":
             if await uses_new_gastro_anamnesis(db, questionnaire):
-                questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
+                if not none_answer and not is_negative_medications_answer(answer_text):
+                    questionnaire.current_step = "medications_doses"
+                else:
+                    questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
             else:
                 questionnaire.current_step = "chronic"
         elif step_key == "chronic":

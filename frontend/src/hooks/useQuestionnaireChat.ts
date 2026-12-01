@@ -161,8 +161,9 @@ export const useQuestionnaireChat = ({
     prompt,
     isAwaiting,
     waitHint,
-    // backend прогресс не отдаёт (ВЗ-3) — оценка по числу ответов.
-    progress: estimateProgress(answered, false),
+    // backend прогресс не отдаёт (ВЗ-3) — оценка по числу ответов
+    // и ожидаемому числу шагов из дескриптора.
+    progress: estimateProgress(answered, false, step.progress_total ?? undefined),
     send,
     retry,
   };

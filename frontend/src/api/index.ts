@@ -759,6 +759,8 @@ export interface QuestionnaireStep {
   date_max: string | null;
   /** Лимит длины текстового ответа на шаге; null — общий предел. */
   max_length?: number | null;
+  /** Ожидаемое число шагов сценария — для шкалы прогресса. */
+  progress_total?: number | null;
   /** Данные приёма, уже заданные сотрудником в ссылке; пациент их не меняет. */
   appointment_date?: string | null;
   appointment_time?: string | null;

@@ -55,18 +55,76 @@ def test_full_anamnesis_sequence_for_adult_primary_gastro(monkeypatch):
         ('pressure', {'choice': 'yes'}, 'pressure_meds'),
         ('pressure_meds', {'value': 'лозартан 50 мг'}, 'diabetes'),
         ('diabetes', {'choice': 'no'}, 'thyroid'),
-        ('thyroid', {'choice': 'yes'}, 'thyroid_details'),
-        ('thyroid_details', {'value': 'аутоиммунный тиреоидит, эутирокс 50'}, 'chronic'),
+        ('thyroid', {'choice': 'yes'}, 'thyroid_disease'),
+        ('thyroid_disease', {'value': 'аутоиммунный тиреоидит'}, 'thyroid_meds'),
+        ('thyroid_meds', {'value': 'эутирокс 50 мкг'}, 'chronic'),
         ('chronic', {'value': 'остеохондроз'}, 'surgery_trauma'),
         ('surgery_trauma', {'value': 'аппендэктомия в 2010'}, 'pregnancy_now'),
         ('pregnancy_now', {'choice': 'no'}, 'medications'),
-        ('medications', {'value': 'омепразол 20 мг утром'}, 'allergy'),
+        ('medications', {'value': 'омепразол 20 мг утром'}, 'medications_doses'),
+        ('medications_doses', {'value': '20 мг утром'}, 'allergy'),
     ]
     for step, payload, expected in steps:
         q.current_step = step
         descriptor, _, _ = answer(q, db, step_key=step, **payload)
         assert q.current_step == expected, step
         assert descriptor.step_key == expected, step
+
+
+def test_diabetes_details_are_asked_in_two_steps(monkeypatch):
+    saved = AsyncMock()
+    monkeypatch.setattr(flow, 'add_answer', saved)
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'classify_answer', AsyncMock(return_value=False))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='diabetes'), AsyncMock()
+    answer(q, db, step_key='diabetes', choice='yes')
+    assert q.current_step == 'diabetes_duration'
+    answer(q, db, step_key='diabetes_duration', value='10 лет')
+    assert q.current_step == 'diabetes_meds'
+    answer(q, db, step_key='diabetes_meds', value='метформин 1000 мг')
+    assert q.current_step == 'thyroid'
+
+
+def test_weight_and_family_get_followup_for_vague_answers(monkeypatch):
+    monkeypatch.setattr(flow, 'add_answer', AsyncMock())
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'classify_answer', AsyncMock(return_value=False))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='weight_changes'), AsyncMock()
+    answer(q, db, step_key='weight_changes', value='да, похудел')
+    assert q.current_step == 'weight_details'
+    answer(q, db, step_key='weight_details', value='на 5 кг за 3 месяца')
+    assert q.current_step == 'family_history'
+    answer(q, db, step_key='family_history', value='да, у матери диабет')
+    assert q.current_step == 'patient_info'
+    q.current_step = 'family_history'
+    answer(q, db, step_key='family_history', value='да')
+    assert q.current_step == 'family_details'
+
+
+def test_progress_total_is_sent_for_gastro_flow(monkeypatch):
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='pressure'), AsyncMock()
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert descriptor.progress_total == 20
+
+
+def test_medications_doses_step_has_chip_and_text(monkeypatch):
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='medications_doses'), AsyncMock()
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert descriptor.step_type == 'text'
+    assert [choice['value'] for choice in descriptor.choices] == ['unknown']
+    assert 'Названия повторять не нужно' in (descriptor.text or '')
+    q.current_step = 'weight_details'
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert descriptor.step_type == 'text'
+    q.current_step = 'family_details'
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert descriptor.step_type == 'text'
 
 
 def test_negative_answers_skip_detail_steps(monkeypatch):
@@ -167,7 +225,7 @@ def test_chip_answers_on_fixed_steps_are_saved_as_human_text(monkeypatch):
         answer(q, db, step_key='medications', choice='prefer_not')
     assert error.value.status_code == 400
     answer(q, db, step_key='medications', value='омепразол 20 мг утром')
-    assert q.current_step == 'allergy'
+    assert q.current_step == 'medications_doses'
 
 
 def test_prefer_not_is_not_offered_anywhere(monkeypatch):

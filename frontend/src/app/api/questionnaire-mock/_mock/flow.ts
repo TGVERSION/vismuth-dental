@@ -37,12 +37,17 @@ export type MockStepKey =
   | 'pressure'
   | 'pressure_meds'
   | 'diabetes'
+  | 'diabetes_duration'
+  | 'diabetes_meds'
   | 'diabetes_details'
   | 'thyroid'
+  | 'thyroid_disease'
+  | 'thyroid_meds'
   | 'thyroid_details'
   | 'surgery_trauma'
   | 'pregnancy_now'
   | 'medications'
+  | 'medications_doses'
   | 'chronic'
   | 'allergy'
   | 'allergy_reaction'
@@ -53,7 +58,9 @@ export type MockStepKey =
   | 'stool_change_onset'
   | 'stool_impurities'
   | 'weight_changes'
+  | 'weight_details'
   | 'family_history'
+  | 'family_details'
   | 'repeat_change'
   | 'repeat_compliance'
   | 'repeat_side_effects'
@@ -274,11 +281,16 @@ export const describeStep = (
     case 'pressure':
     case 'pressure_meds':
     case 'diabetes':
+    case 'diabetes_duration':
+    case 'diabetes_meds':
     case 'diabetes_details':
     case 'thyroid':
+    case 'thyroid_disease':
+    case 'thyroid_meds':
     case 'thyroid_details':
     case 'surgery_trauma':
     case 'pregnancy_now':
+    case 'medications_doses':
     case 'allergy_reaction':
     case 'stool_changes':
     case 'stool_frequency':
@@ -287,7 +299,9 @@ export const describeStep = (
     case 'stool_change_onset':
     case 'stool_impurities':
     case 'weight_changes':
-    case 'family_history': {
+    case 'weight_details':
+    case 'family_history':
+    case 'family_details': {
       const question = GASTRO_FOLLOWUPS[step];
       return {
         ...emptyStep(step, question.choice_only ? 'choice' : 'text'),
@@ -503,11 +517,16 @@ export const applyAnswer = (
     case 'pressure':
     case 'pressure_meds':
     case 'diabetes':
+    case 'diabetes_duration':
+    case 'diabetes_meds':
     case 'diabetes_details':
     case 'thyroid':
+    case 'thyroid_disease':
+    case 'thyroid_meds':
     case 'thyroid_details':
     case 'surgery_trauma':
     case 'pregnancy_now':
+    case 'medications_doses':
     case 'allergy_reaction':
     case 'stool_changes':
     case 'stool_frequency':
@@ -516,7 +535,9 @@ export const applyAnswer = (
     case 'stool_change_onset':
     case 'stool_impurities':
     case 'weight_changes':
-    case 'family_history': {
+    case 'weight_details':
+    case 'family_history':
+    case 'family_details': {
       const question = GASTRO_FOLLOWUPS[questionnaire.currentStep];
       const choices = gastroFollowupChoices(question);
       const labels = Object.fromEntries(
@@ -555,10 +576,32 @@ export const applyAnswer = (
         normalizeGastroReply(text ?? '') === 'не знаю'
           ? 'unknown'
           : answer.choice ?? (answer.none ? 'none' : '');
-      next = {
-        ...questionnaire,
-        currentStep: (question.next_by_choice?.[nextChoice] ?? question.next) as MockStepKey,
-      };
+      let nextStep = (question.next_by_choice?.[nextChoice] ??
+        question.next) as MockStepKey;
+      if (isAdultPrimaryGastro(questionnaire, env)) {
+        const negative = /^(нет|не было|не знаю|не помню|без изменений|не менялся|не изменился|не отмечаю)/i.test(
+          (text ?? '').trim(),
+        );
+        if (
+          questionnaire.currentStep === 'weight_changes' &&
+          nextChoice !== 'none' &&
+          nextChoice !== 'unknown' &&
+          text &&
+          !negative &&
+          !/\d/.test(text)
+        )
+          nextStep = 'weight_details';
+        if (
+          questionnaire.currentStep === 'family_history' &&
+          nextChoice !== 'none' &&
+          nextChoice !== 'unknown' &&
+          text &&
+          !negative &&
+          !/(мам|мать|матер|отец|отц|пап|сестр|брат|бабуш|дедуш|сын|дочь|дочер|тёт|тет|дяд|родствен)/i.test(text)
+        )
+          nextStep = 'family_details';
+      }
+      next = { ...questionnaire, currentStep: nextStep };
       break;
     }
 
@@ -578,7 +621,14 @@ export const applyAnswer = (
         return fail(400, 'Answer required');
       next =
         step === 'medications'
-          ? { ...questionnaire, currentStep: gastro ? 'allergy' : 'chronic' }
+          ? {
+              ...questionnaire,
+              currentStep: gastro
+                ? !answer.none && text && !/^(нет|не принимаю|ничего не принимаю|никакие)/i.test(text.trim())
+                  ? 'medications_doses'
+                  : 'allergy'
+                : 'chronic',
+            }
           : step === 'chronic'
             ? { ...questionnaire, currentStep: gastro ? 'surgery_trauma' : 'allergy' }
             : step === 'allergy'

@@ -87,6 +87,7 @@ def _step_response(descriptor) -> StepDescriptorResponse:
         date_min=descriptor.date_min,
         date_max=descriptor.date_max,
         max_length=descriptor.max_length,
+        progress_total=descriptor.progress_total,
         appointment_date=descriptor.appointment_date,
         appointment_time=descriptor.appointment_time,
         code=descriptor.code,

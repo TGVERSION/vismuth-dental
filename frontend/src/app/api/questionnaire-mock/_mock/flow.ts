@@ -322,13 +322,8 @@ export const describeStep = (
       const gastro = isAdultPrimaryGastro(questionnaire, env);
       const step = questionnaire.currentStep;
       const choices =
-        gastro && (step === 'chronic' || step === 'medications')
-          ? step === 'chronic'
-            ? [
-                { value: 'unknown', label: 'Не знаю' },
-                { value: 'prefer_not', label: 'Не хочу отвечать' },
-              ]
-            : [{ value: 'prefer_not', label: 'Не хочу отвечать' }]
+        gastro && step === 'chronic'
+          ? [{ value: 'unknown', label: 'Не знаю' }]
           : [];
       return {
         ...emptyStep(step, 'text_or_none'),
@@ -575,10 +570,7 @@ export const applyAnswer = (
       const step = questionnaire.currentStep;
       const gastro = isAdultPrimaryGastro(questionnaire, env);
       const chipLabels: Record<string, string> = {};
-      if (gastro && (step === 'chronic' || step === 'medications')) {
-        chipLabels.prefer_not = 'Не хочу отвечать';
-        if (step === 'chronic') chipLabels.unknown = 'Не знаю';
-      }
+      if (gastro && step === 'chronic') chipLabels.unknown = 'Не знаю';
       if (answer.choice != null && !(answer.choice in chipLabels))
         return fail(400, 'Invalid choice');
       if (answer.choice != null && (text !== null || answer.none))

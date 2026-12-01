@@ -33,7 +33,6 @@ GASTRO_CHAT_QUESTIONS = {
             {'value': 'yes', 'label': 'Да, бывает'},
             {'value': 'no', 'label': 'Нет'},
             {'value': 'unknown', 'label': 'Не знаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'choice_only': True,
         'heading': 'Повышенное давление',
@@ -42,7 +41,6 @@ GASTRO_CHAT_QUESTIONS = {
         'next_by_choice': {
             'no': 'diabetes',
             'unknown': 'diabetes',
-            'prefer_not': 'diabetes',
         },
     },
     'pressure_meds': {
@@ -53,7 +51,6 @@ GASTRO_CHAT_QUESTIONS = {
         'choices': [
             {'value': 'none', 'label': 'Ничего не принимаю'},
             {'value': 'unknown', 'label': 'Названия не помню'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'negative_text': 'Препаратов от давления не принимает',
         'heading': 'Препараты от давления',
@@ -66,7 +63,6 @@ GASTRO_CHAT_QUESTIONS = {
             {'value': 'yes', 'label': 'Да'},
             {'value': 'no', 'label': 'Нет'},
             {'value': 'unknown', 'label': 'Не знаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'choice_only': True,
         'heading': 'Сахарный диабет',
@@ -75,7 +71,6 @@ GASTRO_CHAT_QUESTIONS = {
         'next_by_choice': {
             'no': 'thyroid',
             'unknown': 'thyroid',
-            'prefer_not': 'thyroid',
         },
     },
     'diabetes_details': {
@@ -85,7 +80,6 @@ GASTRO_CHAT_QUESTIONS = {
         ),
         'choices': [
             {'value': 'unknown', 'label': 'Названия не помню'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'heading': 'Диабет: давность и лечение',
         'section': 'chronic_conditions',
@@ -100,7 +94,6 @@ GASTRO_CHAT_QUESTIONS = {
             {'value': 'yes', 'label': 'Да'},
             {'value': 'no', 'label': 'Нет'},
             {'value': 'unknown', 'label': 'Не знаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'choice_only': True,
         'heading': 'Заболевания щитовидной железы',
@@ -109,7 +102,6 @@ GASTRO_CHAT_QUESTIONS = {
         'next_by_choice': {
             'no': 'chronic',
             'unknown': 'chronic',
-            'prefer_not': 'chronic',
         },
     },
     'thyroid_details': {
@@ -120,7 +112,6 @@ GASTRO_CHAT_QUESTIONS = {
         'choices': [
             {'value': 'unknown', 'label': 'Название болезни не помню'},
             {'value': 'no_meds', 'label': 'Препараты не принимаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'heading': 'Щитовидная железа: болезнь и лечение',
         'section': 'chronic_conditions',
@@ -136,7 +127,6 @@ GASTRO_CHAT_QUESTIONS = {
         'choices': [
             {'value': 'none', 'label': 'Не было'},
             {'value': 'unknown', 'label': 'Не знаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'negative_text': 'Операций и травм не было',
         'heading': 'Операции и травмы',
@@ -154,7 +144,6 @@ GASTRO_CHAT_QUESTIONS = {
             {'value': 'possible', 'label': 'Возможна'},
             {'value': 'no', 'label': 'Нет'},
             {'value': 'not_applicable', 'label': 'Не относится ко мне'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'choice_only': True,
         'heading': 'Беременность',
@@ -249,7 +238,6 @@ GASTRO_CHAT_QUESTIONS = {
         'choices': [
             {'value': 'none', 'label': 'Нет'},
             {'value': 'unknown', 'label': 'Не знаю'},
-            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
         ],
         'negative_text': 'Такие заболевания у родственников не известны',
         'heading': 'Наследственность',

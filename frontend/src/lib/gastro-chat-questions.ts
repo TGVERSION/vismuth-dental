@@ -37,7 +37,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'yes', label: 'Да, бывает' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Повышенное давление',
@@ -46,7 +45,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next_by_choice: {
       no: 'diabetes',
       unknown: 'diabetes',
-      prefer_not: 'diabetes',
     },
   },
   pressure_meds: {
@@ -54,7 +52,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     choices: [
       { value: 'none', label: 'Ничего не принимаю' },
       { value: 'unknown', label: 'Названия не помню' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Препаратов от давления не принимает',
     heading: 'Препараты от давления',
@@ -67,7 +64,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'yes', label: 'Да' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Сахарный диабет',
@@ -76,14 +72,12 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next_by_choice: {
       no: 'thyroid',
       unknown: 'thyroid',
-      prefer_not: 'thyroid',
     },
   },
   diabetes_details: {
     text: 'Как давно у вас диабет и чем вы его лечите?\n\nСколько лет, какие препараты или инсулин, дозы, если знаете.',
     choices: [
       { value: 'unknown', label: 'Названия не помню' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     heading: 'Диабет: давность и лечение',
     section: 'chronic_conditions',
@@ -95,7 +89,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'yes', label: 'Да' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Заболевания щитовидной железы',
@@ -104,7 +97,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next_by_choice: {
       no: 'chronic',
       unknown: 'chronic',
-      prefer_not: 'chronic',
     },
   },
   thyroid_details: {
@@ -112,7 +104,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     choices: [
       { value: 'unknown', label: 'Название болезни не помню' },
       { value: 'no_meds', label: 'Препараты не принимаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     heading: 'Щитовидная железа: болезнь и лечение',
     section: 'chronic_conditions',
@@ -123,7 +114,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     choices: [
       { value: 'none', label: 'Не было' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Операций и травм не было',
     heading: 'Операции и травмы',
@@ -138,7 +128,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'possible', label: 'Возможна' },
       { value: 'no', label: 'Нет' },
       { value: 'not_applicable', label: 'Не относится ко мне' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Беременность',
@@ -294,7 +283,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     choices: [
       { value: 'none', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Такие заболевания у родственников не известны',
     heading: 'Наследственность',

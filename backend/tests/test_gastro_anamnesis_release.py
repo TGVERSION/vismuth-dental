@@ -84,9 +84,9 @@ def test_negative_answers_skip_detail_steps(monkeypatch):
     answer(q, db, step_key='diabetes', choice='unknown')
     assert q.current_step == 'thyroid'
     q.current_step = 'thyroid'
-    answer(q, db, step_key='thyroid', choice='prefer_not')
+    answer(q, db, step_key='thyroid', choice='unknown')
     assert q.current_step == 'chronic'
-    assert saved.await_args.kwargs['answer_text'] == 'Не хочу отвечать'
+    assert saved.await_args.kwargs['answer_text'] == 'Не знаю'
 
 
 def test_screening_steps_reject_free_text(monkeypatch):
@@ -110,7 +110,7 @@ def test_descriptor_marks_screenings_as_buttons(monkeypatch):
     q, db = make_questionnaire(current_step='pressure'), AsyncMock()
     descriptor = asyncio.run(flow.build_step_descriptor(db, q))
     assert descriptor.step_type == 'choice'
-    assert {choice['value'] for choice in descriptor.choices} == {'yes', 'no', 'unknown', 'prefer_not'}
+    assert {choice['value'] for choice in descriptor.choices} == {'yes', 'no', 'unknown'}
     assert all(choice['label'] for choice in descriptor.choices)
 
     q.current_step = 'surgery_trauma'
@@ -134,18 +134,18 @@ def test_surgery_answer_is_not_cut_at_default_limit(monkeypatch):
     assert q.current_step == 'pregnancy_now'
 
 
-def test_fixed_chronic_and_medications_render_extra_chips(monkeypatch):
+def test_fixed_chronic_keeps_unknown_chip_and_medications_have_no_extra_chips(monkeypatch):
     monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
     monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
     q, db = make_questionnaire(current_step='chronic'), AsyncMock()
     descriptor = asyncio.run(flow.build_step_descriptor(db, q))
-    assert [choice['value'] for choice in descriptor.choices] == ['unknown', 'prefer_not']
+    assert [choice['value'] for choice in descriptor.choices] == ['unknown']
     assert descriptor.step_type == 'text_or_none'
     assert 'Какие ещё хронические' in (descriptor.text or '')
 
     q.current_step = 'medications'
     descriptor = asyncio.run(flow.build_step_descriptor(db, q))
-    assert [choice['value'] for choice in descriptor.choices] == ['prefer_not']
+    assert descriptor.choices == []
     assert descriptor.max_length == 2000
     assert 'витамины и БАД' in (descriptor.text or '')
 
@@ -157,15 +157,37 @@ def test_chip_answers_on_fixed_steps_are_saved_as_human_text(monkeypatch):
     monkeypatch.setattr(flow, 'classify_answer', AsyncMock(return_value=False))
     monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
     q, db = make_questionnaire(current_step='chronic'), AsyncMock()
-    answer(q, db, step_key='chronic', choice='prefer_not')
-    assert saved.await_args.kwargs['answer_text'] == 'Не хочу отвечать'
-    assert saved.await_args.kwargs['choice'] == 'prefer_not'
+    answer(q, db, step_key='chronic', choice='unknown')
+    assert saved.await_args.kwargs['answer_text'] == 'Не знаю'
+    assert saved.await_args.kwargs['choice'] == 'unknown'
     assert q.current_step == 'surgery_trauma'
 
     q.current_step = 'medications'
-    answer(q, db, step_key='medications', choice='prefer_not')
-    assert saved.await_args.kwargs['answer_text'] == 'Не хочу отвечать'
+    with pytest.raises(HTTPException) as error:
+        answer(q, db, step_key='medications', choice='prefer_not')
+    assert error.value.status_code == 400
+    answer(q, db, step_key='medications', value='омепразол 20 мг утром')
     assert q.current_step == 'allergy'
+
+
+def test_prefer_not_is_not_offered_anywhere(monkeypatch):
+    values = {
+        choice['value']
+        for question in GASTRO_CHAT_QUESTIONS.values()
+        for choice in gastro_choices(question)
+    }
+    assert 'prefer_not' not in values
+    assert 'Не хочу отвечать' not in {
+        choice['label'] for question in GASTRO_CHAT_QUESTIONS.values() for choice in gastro_choices(question)
+    }
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='chronic'), AsyncMock()
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert 'prefer_not' not in {choice['value'] for choice in descriptor.choices}
+    q.current_step = 'medications'
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert 'prefer_not' not in {choice['value'] for choice in descriptor.choices}
 
 
 def test_other_specialties_keep_old_chain_and_texts(monkeypatch):

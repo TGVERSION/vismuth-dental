@@ -386,17 +386,9 @@ async def _build_step_descriptor(
             ]
         elif allow_none:
             step_type = "text_or_none"
-            if step in {"chronic", "medications"} and await uses_new_gastro_anamnesis(db, questionnaire):
-                # Чипы на существующих fixed-шагах (см. план, §6.6).
-                if step == "chronic":
-                    choices = [
-                        {"value": "unknown", "label": "Не знаю"},
-                        {"value": "prefer_not", "label": "Не хочу отвечать"},
-                    ]
-                else:
-                    choices = [
-                        {"value": "prefer_not", "label": "Не хочу отвечать"},
-                    ]
+            if step == "chronic" and await uses_new_gastro_anamnesis(db, questionnaire):
+                # Чип «Не знаю» на fixed-шаге (см. план, §6.6).
+                choices = [{"value": "unknown", "label": "Не знаю"}]
         return StepDescriptor(
             step_key=step,
             step_type=step_type,
@@ -937,10 +929,8 @@ async def apply_answer(
 
     elif step_key in {"medications", "chronic", "allergy", "repeat_side_effects"}:
         chip_labels: dict[str, str] = {}
-        if step_key in {"chronic", "medications"} and await uses_new_gastro_anamnesis(db, questionnaire):
-            chip_labels = {"prefer_not": "Не хочу отвечать"}
-            if step_key == "chronic":
-                chip_labels["unknown"] = "Не знаю"
+        if step_key == "chronic" and await uses_new_gastro_anamnesis(db, questionnaire):
+            chip_labels = {"unknown": "Не знаю"}
         if choice is not None and choice not in chip_labels:
             raise HTTPException(status_code=400, detail="Invalid choice")
         if choice is not None and (text_value is not None or none_answer):

@@ -61,8 +61,8 @@ def test_full_anamnesis_sequence_for_adult_primary_gastro(monkeypatch):
         ('chronic', {'value': 'остеохондроз'}, 'surgery_trauma'),
         ('surgery_trauma', {'value': 'аппендэктомия в 2010'}, 'pregnancy_now'),
         ('pregnancy_now', {'choice': 'no'}, 'medications'),
-        ('medications', {'value': 'омепразол 20 мг утром'}, 'medications_doses'),
-        ('medications_doses', {'value': '20 мг утром'}, 'allergy'),
+        ('medications', {'value': 'омепразол'}, 'medications_doses'),
+        ('medications_doses', {'value': 'омепразол — 20 мг'}, 'allergy'),
     ]
     for step, payload, expected in steps:
         q.current_step = step
@@ -111,14 +111,14 @@ def test_progress_total_is_sent_for_gastro_flow(monkeypatch):
     assert descriptor.progress_total == 20
 
 
-def test_medications_doses_step_has_chip_and_text(monkeypatch):
+def test_medications_doses_step_has_no_chip_and_explains_format(monkeypatch):
     monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
     monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
     q, db = make_questionnaire(current_step='medications_doses'), AsyncMock()
     descriptor = asyncio.run(flow.build_step_descriptor(db, q))
     assert descriptor.step_type == 'text'
-    assert [choice['value'] for choice in descriptor.choices] == ['unknown']
-    assert 'Названия повторять не нужно' in (descriptor.text or '')
+    assert descriptor.choices == []
+    assert 'название — дозировка' in (descriptor.text or '')
     q.current_step = 'weight_details'
     descriptor = asyncio.run(flow.build_step_descriptor(db, q))
     assert descriptor.step_type == 'text'
@@ -224,7 +224,20 @@ def test_chip_answers_on_fixed_steps_are_saved_as_human_text(monkeypatch):
     with pytest.raises(HTTPException) as error:
         answer(q, db, step_key='medications', choice='prefer_not')
     assert error.value.status_code == 400
+    answer(q, db, step_key='medications', value='омепразол')
+    assert q.current_step == 'medications_doses'
+
+
+def test_doses_are_not_asked_if_patient_already_wrote_them(monkeypatch):
+    monkeypatch.setattr(flow, 'add_answer', AsyncMock())
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow, 'classify_answer', AsyncMock(return_value=False))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='medications'), AsyncMock()
     answer(q, db, step_key='medications', value='омепразол 20 мг утром')
+    assert q.current_step == 'allergy'
+    q.current_step = 'medications'
+    answer(q, db, step_key='medications', value='Д3, омега-3')
     assert q.current_step == 'medications_doses'
 
 
@@ -276,7 +289,7 @@ def test_shortened_copy_and_removed_name_chips():
     from app.services.questionnaire_flow import GASTRO_FIXED_TEXTS
     assert 'Напишите своими словами' not in GASTRO_FIXED_TEXTS['chronic']
     medications = GASTRO_FIXED_TEXTS['medications']
-    assert 'Обязательно с дозировкой' in medications
+    assert 'название — дозировка' in medications
     assert 'обезболивающие' not in medications
 
 

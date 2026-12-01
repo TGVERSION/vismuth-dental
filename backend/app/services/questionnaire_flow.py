@@ -86,7 +86,8 @@ def is_known_chat_step(step: str) -> bool:
 GASTRO_FIXED_TEXTS: dict[str, str] = {
     "medications": (
         "Перечислите остальные препараты, витамины и БАД, которые вы принимаете, — "
-        "по назначениям любых врачей. Обязательно с дозировкой."
+        "по назначениям любых врачей. Каждый препарат — с новой строки, в формате "
+        "«название — дозировка». Если дозировку не помните — так и напишите."
     ),
     "chronic": "Какие ещё хронические заболевания у вас есть?",
     "allergy": "Есть ли аллергия на лекарства?\n\nЕсли да, напишите название препарата и как проявилась реакция: например, сыпь, зуд, отёк или другое. Если подробности не помните, так и напишите.",
@@ -183,8 +184,13 @@ async def uses_new_gastro_anamnesis(db: AsyncSession, questionnaire: Questionnai
 
 _NEGATIVE_MEDICATIONS = frozenset({
     "нет", "не принимаю", "ничего не принимаю", "никакие", "нет препаратов",
-    "не принимаю препараты", "ничего", "нет лекарств",
+    "не принимаю препараты", "ничего", "нет лекарств", "не помню",
 })
+_DOSE_RE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:мг|мкг|г|гр|ме|мл|ед|кап|капс|капсул|таб|табл|таблет|доз|"
+    r"mg|mcg|ml|g)\b",
+    re.IGNORECASE,
+)
 _RELATIVE_RE = re.compile(
     r"мам|мать|матер|отец|отц|пап|сестр|брат|бабуш|дедуш|сын|дочь|дочер|тёт|тет|дяд|родствен",
     re.IGNORECASE,
@@ -202,6 +208,11 @@ def is_negative_medications_answer(text: str | None) -> bool:
 
 def mentions_relative(text: str | None) -> bool:
     return bool(_RELATIVE_RE.search(text or ""))
+
+
+def has_dose_pattern(text: str | None) -> bool:
+    """Похоже ли, что пациент уже написал дозировку (мг, таблетка, капсула…)."""
+    return bool(_DOSE_RE.search(text or ""))
 
 
 _NEGATIVE_OR_UNKNOWN = frozenset({
@@ -1014,7 +1025,9 @@ async def apply_answer(
         )
         if step_key == "medications":
             if await uses_new_gastro_anamnesis(db, questionnaire):
-                if not none_answer and not is_negative_medications_answer(answer_text):
+                if (not none_answer
+                        and not is_negative_medications_answer(answer_text)
+                        and not has_dose_pattern(answer_text)):
                     questionnaire.current_step = "medications_doses"
                 else:
                     questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")

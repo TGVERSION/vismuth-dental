@@ -69,10 +69,16 @@ class Settings(BaseModel):
         os.getenv("QUESTIONNAIRE_ANSWER_MAX_LEN", "1000"),
     )
     questionnaire_ai_primary_max: int = int(
-        os.getenv("QUESTIONNAIRE_AI_PRIMARY_MAX", "6"),
+        os.getenv("QUESTIONNAIRE_AI_PRIMARY_MAX", "3"),
     )
     questionnaire_ai_repeat_max: int = int(
         os.getenv("QUESTIONNAIRE_AI_REPEAT_MAX", "2"),
+    )
+    # Релиз 1 гастро-анамнеза: сессии, созданные раньше этой даты (ISO),
+    # доходят по прежней цепочке. Пусто — фича включена для всех.
+    gastro_anamnesis_release_at: str = os.getenv(
+        "GASTRO_ANAMNESIS_RELEASE_AT",
+        "",
     )
     # Уточнения нейросети в стоматологической анкете (ml-service /dental_clarify).
     questionnaire_dental_ai_max: int = int(

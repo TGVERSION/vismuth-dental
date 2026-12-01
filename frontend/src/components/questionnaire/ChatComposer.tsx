@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ANSWER_MAX_LENGTH,
   CHOOSE_OPTION_HINT,
   COMMENT_WITH_CHOICE_HINT,
   clampAnswer,
@@ -136,7 +135,10 @@ export const ChatComposer = ({
   };
 
   const handleChange = (raw: string) => {
-    const { value: next, truncated: wasTruncated } = clampAnswer(raw);
+    const { value: next, truncated: wasTruncated } = clampAnswer(
+      raw,
+      prompt.maxLength,
+    );
     setValue(next);
     setTruncated(wasTruncated);
   };
@@ -245,7 +247,7 @@ export const ChatComposer = ({
           value={value}
           onChange={handleChange}
           disabled={isAwaiting || isLocked}
-          maxLength={ANSWER_MAX_LENGTH}
+          maxLength={prompt.maxLength}
           scope={JSON.stringify([prompt.stepKey, prompt.text])}
         >
           <button
@@ -268,7 +270,7 @@ export const ChatComposer = ({
 
       {truncated ? (
         <p className="mt-2 text-xs text-[var(--q-muted)]">
-          Ответ сокращён до {ANSWER_MAX_LENGTH} символов.
+          Ответ сокращён до {prompt.maxLength} символов.
         </p>
       ) : null}
     </div>

@@ -85,6 +85,10 @@ class StepDescriptorResponse(BaseModel):
     )
     date_min: Optional[str] = None
     date_max: Optional[str] = None
+    max_length: Optional[int] = Field(
+        default=None,
+        description="Лимит длины текстового ответа на этом шаге (символы).",
+    )
     appointment_date: Optional[str] = None
     appointment_time: Optional[str] = None
     code: Optional[str] = Field(

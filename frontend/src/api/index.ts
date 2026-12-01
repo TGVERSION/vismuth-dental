@@ -757,6 +757,8 @@ export interface QuestionnaireStep {
   /** YYYY-MM-DD по часам сервера. */
   date_min: string | null;
   date_max: string | null;
+  /** Лимит длины текстового ответа на шаге; null — общий предел. */
+  max_length?: number | null;
   /** Данные приёма, уже заданные сотрудником в ссылке; пациент их не меняет. */
   appointment_date?: string | null;
   appointment_time?: string | null;
@@ -886,6 +888,11 @@ export interface DoctorQuestionnaireStructured {
   medications?: string | null;
   allergy_anamnesis?: string | null;
   life_anamnesis?: string | null;
+  /** Релиз 1 гастроанкеты: отдельные разделы вместо одной простыни. */
+  chronic_conditions?: string | null;
+  surgical_anamnesis?: string | null;
+  family_anamnesis?: string | null;
+  pregnancy?: string | null;
   /** Гастроанкета: исходная история и только подтверждённые элементы хронологии. */
   history?: unknown;
   safety?: string | null;

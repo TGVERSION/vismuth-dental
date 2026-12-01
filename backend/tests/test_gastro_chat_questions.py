@@ -59,8 +59,8 @@ def test_answers_reach_doctor_sections_verbatim_and_old_records_are_unchanged():
     append_gastro_chat_answers(structured,answers)
     assert 'Жидкий стул 3 раза в день' in structured['complaints']
     assert 'Изменение веса: Не знаю' in structured['complaints']
-    assert 'У матери язвенный колит' in structured['life_anamnesis']
-    assert structured['life_anamnesis'].startswith(old['life_anamnesis'])
+    assert 'У матери язвенный колит' in structured['family_anamnesis']
+    assert structured['life_anamnesis'] == old['life_anamnesis']
 
 
 
@@ -80,4 +80,4 @@ def test_processing_includes_the_new_answers_in_the_doctor_card(monkeypatch):
     asyncio.run(process.run_questionnaire_processing(q.id))
     assert q.processing_status=='done'
     assert 'Стул стал реже' in q.structured['complaints'] and 'Потеря 3 кг' in q.structured['complaints']
-    assert 'У сестры целиакия' in q.structured['life_anamnesis']
+    assert 'У сестры целиакия' in q.structured['family_anamnesis']

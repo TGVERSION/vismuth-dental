@@ -113,5 +113,5 @@ def test_medication_amount_and_allergy_reaction_prompts_are_scoped(monkeypatch, 
     q = Questionnaire(visit_type=visit)
     medication = asyncio.run(flow.fixed_question(AsyncMock(), q, 'medications'))
     allergy = asyncio.run(flow.fixed_question(AsyncMock(), q, 'allergy'))
-    assert ('таблеток' in medication and 'дозиров' in medication) == extended
+    assert ('витамины и БАД' in medication and 'дозировк' in medication) == extended
     assert ('как проявилась реакция' in allergy) == extended

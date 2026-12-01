@@ -90,7 +90,7 @@ def test_uncertain_health_reply_continues_after_a_warning(monkeypatch):
     monkeypatch.setattr(flow, 'request_ai_question', AsyncMock(return_value=None))
     q = Questionnaire(id=uuid4(), kind='general', status='in_progress', current_step='complaint', visit_type='primary', ai_unavailable=False)
     descriptor, _, process = asyncio.run(flow.apply_answer(AsyncMock(), q, step_key='complaint', value='В животе словно что-то шевелится'))
-    assert descriptor.step_key == 'medications' and not process
+    assert descriptor.step_key == 'pressure' and not process
     assert history[-1].answer_text == 'В животе словно что-то шевелится'
 
 

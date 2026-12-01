@@ -18,7 +18,149 @@ def needs_allergy_reaction(answer: str) -> bool:
         r'тошн\w*|рвот\w*|волдыр\w*|не помню|не знаю|не уверен[а]?)\b', text
     )
 
+
+# Порядок словаря задаёт порядок строк в карточке врача
+# (append_gastro_chat_answers идёт по словарю), поэтому медицинские разделы
+# идут в порядке сценария.
 GASTRO_CHAT_QUESTIONS = {
+    'pressure': {
+        'text': (
+            'Бывает ли у вас повышенное давление?\n\n'
+            'Это может быть и давление, которое повышается не каждый день, '
+            'и ситуация, когда вы уже принимаете таблетки от давления.'
+        ),
+        'choices': [
+            {'value': 'yes', 'label': 'Да, бывает'},
+            {'value': 'no', 'label': 'Нет'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'choice_only': True,
+        'heading': 'Повышенное давление',
+        'section': 'chronic_conditions',
+        'next': 'pressure_meds',
+        'next_by_choice': {
+            'no': 'diabetes',
+            'unknown': 'diabetes',
+            'prefer_not': 'diabetes',
+        },
+    },
+    'pressure_meds': {
+        'text': (
+            'Какие препараты вы принимаете от давления?\n\n'
+            'Напишите название и дозу, если знаете.'
+        ),
+        'choices': [
+            {'value': 'none', 'label': 'Ничего не принимаю'},
+            {'value': 'unknown', 'label': 'Названия не помню'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'negative_text': 'Препаратов от давления не принимает',
+        'heading': 'Препараты от давления',
+        'section': 'chronic_conditions',
+        'next': 'diabetes',
+    },
+    'diabetes': {
+        'text': 'Есть ли у вас сахарный диабет?',
+        'choices': [
+            {'value': 'yes', 'label': 'Да'},
+            {'value': 'no', 'label': 'Нет'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'choice_only': True,
+        'heading': 'Сахарный диабет',
+        'section': 'chronic_conditions',
+        'next': 'diabetes_details',
+        'next_by_choice': {
+            'no': 'thyroid',
+            'unknown': 'thyroid',
+            'prefer_not': 'thyroid',
+        },
+    },
+    'diabetes_details': {
+        'text': (
+            'Как давно у вас диабет и чем вы его лечите?\n\n'
+            'Сколько лет, какие препараты или инсулин, дозы, если знаете.'
+        ),
+        'choices': [
+            {'value': 'unknown', 'label': 'Названия не помню'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'heading': 'Диабет: давность и лечение',
+        'section': 'chronic_conditions',
+        'next': 'thyroid',
+    },
+    'thyroid': {
+        'text': (
+            'Есть ли у вас заболевания щитовидной железы?\n\n'
+            'Например, увеличение или узлы, пониженная или повышенная функция.'
+        ),
+        'choices': [
+            {'value': 'yes', 'label': 'Да'},
+            {'value': 'no', 'label': 'Нет'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'choice_only': True,
+        'heading': 'Заболевания щитовидной железы',
+        'section': 'chronic_conditions',
+        'next': 'thyroid_details',
+        'next_by_choice': {
+            'no': 'chronic',
+            'unknown': 'chronic',
+            'prefer_not': 'chronic',
+        },
+    },
+    'thyroid_details': {
+        'text': (
+            'Какое заболевание щитовидной железы и какие препараты вы принимаете?\n\n'
+            'С дозой, если знаете.'
+        ),
+        'choices': [
+            {'value': 'unknown', 'label': 'Название болезни не помню'},
+            {'value': 'no_meds', 'label': 'Препараты не принимаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'heading': 'Щитовидная железа: болезнь и лечение',
+        'section': 'chronic_conditions',
+        'next': 'chronic',
+    },
+    'surgery_trauma': {
+        'text': (
+            'Были ли у вас операции или травмы?\n\n'
+            'Напишите, какие и примерно когда — можно указать год или ваш возраст тогда. '
+            'Для гастроэнтеролога важны операции на животе и гинекологические операции, '
+            'а также травмы.'
+        ),
+        'choices': [
+            {'value': 'none', 'label': 'Не было'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'negative_text': 'Операций и травм не было',
+        'heading': 'Операции и травмы',
+        'section': 'surgical_anamnesis',
+        'next': 'pregnancy_now',
+        'max_len': 2000,
+    },
+    'pregnancy_now': {
+        'text': (
+            'Есть ли сейчас беременность или она возможна?\n\n'
+            'Это важно для обследований и назначений.'
+        ),
+        'choices': [
+            {'value': 'pregnant', 'label': 'Беременность есть'},
+            {'value': 'possible', 'label': 'Возможна'},
+            {'value': 'no', 'label': 'Нет'},
+            {'value': 'not_applicable', 'label': 'Не относится ко мне'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
+        'choice_only': True,
+        'heading': 'Беременность',
+        'section': 'pregnancy',
+        'next': 'medications',
+    },
     'allergy_reaction': {
         'text': 'Как проявилась аллергия? Если не помните, так и напишите.',
         'choices': [],
@@ -95,11 +237,23 @@ GASTRO_CHAT_QUESTIONS = {
         'next': 'family_history',
     },
     'family_history': {
-        'text': 'Известны ли у кровных родственников рак желудка или кишечника, болезнь Крона, язвенный колит или целиакия? Если да — у кого и что именно?',
-        'negative_label': 'Нет',
+        'text': (
+            'Известны ли у ваших кровных родственников — родителей, братьев и сестёр, '
+            'детей — какие-либо из этих болезней?\n\n'
+            'Онкологические заболевания, инфаркт или инсульт, повышенное давление, '
+            'диабет, болезни щитовидной железы, рак желудка или кишечника, полипы, '
+            'болезнь Крона, язвенный колит, целиакия.\n\n'
+            'Если да — напишите, что именно и у кого. Если у родственников были другие '
+            'серьёзные болезни — тоже напишите. Если ничего не известно — нажмите «Нет».'
+        ),
+        'choices': [
+            {'value': 'none', 'label': 'Нет'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Не хочу отвечать'},
+        ],
         'negative_text': 'Такие заболевания у родственников не известны',
-        'heading': 'Болезни родственников',
-        'section': 'life_anamnesis',
+        'heading': 'Наследственность',
+        'section': 'family_anamnesis',
         'next': 'patient_info',
     },
 }

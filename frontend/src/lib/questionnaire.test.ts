@@ -505,6 +505,7 @@ describe('chatPrompt', () => {
         { kind: 'specialization', id: 9, label: 'Терапевт' },
       ],
       input: 'locked',
+      maxLength: ANSWER_MAX_LENGTH,
     });
   });
 
@@ -517,6 +518,7 @@ describe('chatPrompt', () => {
         { kind: 'choice', value: 'repeat', label: 'Повторный' },
       ],
       input: 'locked',
+      maxLength: ANSWER_MAX_LENGTH,
     });
   });
 
@@ -550,6 +552,7 @@ describe('chatPrompt', () => {
       text: 'Что вас беспокоит?',
       chips: [],
       input: 'text',
+      maxLength: ANSWER_MAX_LENGTH,
     });
   });
 
@@ -559,6 +562,7 @@ describe('chatPrompt', () => {
       text: 'Принимаете ли сейчас какие-то лекарства? Какие?',
       chips: [{ kind: 'none', label: 'Нет' }],
       input: 'text',
+      maxLength: ANSWER_MAX_LENGTH,
     });
     expect(chatPrompt(steps.repeatSideEffects).chips).toEqual([
       { kind: 'none', label: 'Нет' },
@@ -571,6 +575,7 @@ describe('chatPrompt', () => {
       text: 'Как давно это началось?',
       chips: [],
       input: 'text',
+      maxLength: ANSWER_MAX_LENGTH,
     });
   });
 
@@ -579,7 +584,13 @@ describe('chatPrompt', () => {
       chatPrompt(
         makeStep({ step_key: 'new', step_type: 'new', title: 'Вопрос' }),
       ),
-    ).toEqual({ stepKey: 'new', text: 'Вопрос', chips: [], input: 'text' });
+    ).toEqual({
+      stepKey: 'new',
+      text: 'Вопрос',
+      chips: [],
+      input: 'text',
+      maxLength: ANSWER_MAX_LENGTH,
+    });
   });
 });
 

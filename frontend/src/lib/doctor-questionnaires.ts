@@ -201,6 +201,10 @@ export const patientName = (
 
 export type QuestionnaireSectionKey =
   | 'complaints'
+  | 'chronic_conditions'
+  | 'surgical_anamnesis'
+  | 'family_anamnesis'
+  | 'pregnancy'
   | 'life_anamnesis'
   | 'allergy_anamnesis'
   | 'medications';
@@ -211,6 +215,10 @@ export const QUESTIONNAIRE_SECTIONS: {
   title: string;
 }[] = [
   { key: 'complaints', title: 'Жалобы' },
+  { key: 'chronic_conditions', title: 'Хронические заболевания' },
+  { key: 'surgical_anamnesis', title: 'Операции и травмы' },
+  { key: 'family_anamnesis', title: 'Наследственность' },
+  { key: 'pregnancy', title: 'Беременность' },
   { key: 'life_anamnesis', title: 'Анамнез жизни' },
   { key: 'allergy_anamnesis', title: 'Аллергологический анамнез' },
   { key: 'medications', title: 'Принимаемые препараты' },
@@ -232,6 +240,10 @@ export const parseGaps = (
 ): Record<QuestionnaireSectionKey, string[]> => {
   const result: Record<QuestionnaireSectionKey, string[]> = {
     complaints: [],
+    chronic_conditions: [],
+    surgical_anamnesis: [],
+    family_anamnesis: [],
+    pregnancy: [],
     life_anamnesis: [],
     allergy_anamnesis: [],
     medications: [],
@@ -266,16 +278,42 @@ export interface QuestionnaireSectionView {
   gaps: string[];
 }
 
+/** Базовые разделы показываются всегда; новые — только если есть текст. */
+const ALWAYS_VISIBLE_SECTIONS = new Set<QuestionnaireSectionKey>([
+  'complaints',
+  'life_anamnesis',
+  'allergy_anamnesis',
+  'medications',
+]);
+
 /** Разделы карточки с текстом и вопросами «что доспросить». */
 export const buildSections = (
   detail: Pick<DoctorQuestionnaireDetail, 'structured' | 'gaps'>,
 ): QuestionnaireSectionView[] => {
   const gaps = parseGaps(detail.gaps);
+  const newAnamnesisFilled = (
+    [
+      'chronic_conditions',
+      'surgical_anamnesis',
+      'family_anamnesis',
+      'pregnancy',
+    ] as const
+  ).some((key) => {
+    const raw = detail.structured?.[key];
+    return typeof raw === 'string' && raw.trim() !== '';
+  });
 
   return QUESTIONNAIRE_SECTIONS.map(({ key, title }) => {
     const raw = detail.structured?.[key];
     const text = typeof raw === 'string' ? raw.trim() : '';
 
     return { key, title, text, isEmpty: text === '', gaps: gaps[key] };
-  });
+  }).filter(
+    (section) =>
+      !section.isEmpty ||
+      (ALWAYS_VISIBLE_SECTIONS.has(section.key) &&
+        // У гастро-первичного ответ про хронические ушёл в новый раздел:
+        // не показываем пустой «Анамнез жизни» второй раз.
+        !(section.key === 'life_anamnesis' && newAnamnesisFilled)),
+  );
 };

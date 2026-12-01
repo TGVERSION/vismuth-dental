@@ -28,6 +28,7 @@ from ..services.clinic_members import load_specializations_map
 from ..services.questionnaire_flow import (
     apply_answer,
     build_step_descriptor,
+    is_known_chat_step,
     list_active_doctors,
     resolve_initial_step,
     next_unanswered_general_step,
@@ -85,6 +86,7 @@ def _step_response(descriptor) -> StepDescriptorResponse:
         groups=descriptor.groups,
         date_min=descriptor.date_min,
         date_max=descriptor.date_max,
+        max_length=descriptor.max_length,
         appointment_date=descriptor.appointment_date,
         appointment_time=descriptor.appointment_time,
         code=descriptor.code,
@@ -493,6 +495,15 @@ async def get_step(
                 if candidate != questionnaire.current_step:
                     questionnaire.current_step = candidate
                     await db.commit()
+    # Откат релиза: сессия могла остаться на шаге, которого этот код не знает.
+    # Переводим на реквизиты приёма, сохранённые ответы не теряются.
+    if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+            and not is_known_chat_step(questionnaire.current_step)):
+        await db.refresh(questionnaire, with_for_update=True)
+        if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+                and not is_known_chat_step(questionnaire.current_step)):
+            questionnaire.current_step = "patient_info"
+            await db.commit()
     descriptor = await build_step_descriptor(db, questionnaire)
     return _step_response(descriptor)
 

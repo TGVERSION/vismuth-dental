@@ -83,11 +83,14 @@ KNOWN_CHAT_STEPS: frozenset[str] = frozenset(get_args(StepKey)) | {"guard_stoppe
 def is_known_chat_step(step: str) -> bool:
     return step in KNOWN_CHAT_STEPS
 
+GASTRO_MEDICATIONS_TAIL = (
+    "Каждый препарат — через запятую, в формате «название — дозировка»"
+)
+
 GASTRO_FIXED_TEXTS: dict[str, str] = {
     "medications": (
         "Перечислите остальные препараты, витамины и БАД, которые вы принимаете, — "
-        "по назначениям любых врачей. Каждый препарат — с новой строки, в формате "
-        "«название — дозировка». Если дозировку не помните — так и напишите."
+        "по назначениям любых врачей. " + GASTRO_MEDICATIONS_TAIL
     ),
     "chronic": "Какие ещё хронические заболевания у вас есть?",
     "allergy": "Есть ли аллергия на лекарства?\n\nЕсли да, напишите название препарата и как проявилась реакция: например, сыпь, зуд, отёк или другое. Если подробности не помните, так и напишите.",
@@ -111,9 +114,39 @@ async def complaint_question(db: AsyncSession, questionnaire: Questionnaire) -> 
     return FIXED_TEXTS["complaint"]
 
 
+async def prior_medications_named(db: AsyncSession, questionnaire: Questionnaire) -> bool:
+    """Названы ли выше препараты от давления, диабета или щитовидки."""
+    try:
+        answers = await load_answers(db, questionnaire.id)
+    except Exception:
+        return False
+    for answer in answers:
+        if answer.step_key not in {"pressure_meds", "diabetes_meds", "thyroid_meds"}:
+            continue
+        text = answer.answer_text
+        if not text:
+            continue
+        if is_negative_medications_answer(text) or is_negative_or_unknown_answer(text):
+            continue
+        return True
+    return False
+
+
+async def medications_question(db: AsyncSession, questionnaire: Questionnaire) -> str:
+    prefix = "Перечислите остальные" if await prior_medications_named(db, questionnaire) else "Перечислите"
+    return (
+        f"{prefix} препараты, витамины и БАД, которые вы принимаете, — "
+        f"по назначениям любых врачей. {GASTRO_MEDICATIONS_TAIL}"
+    )
+
+
 async def fixed_question(db: AsyncSession, questionnaire: Questionnaire, step: str) -> str:
     if step == "complaint":
         return await complaint_question(db, questionnaire)
+    if step == "medications" and questionnaire.visit_type == "primary":
+        specialty = (await specialization_name(db, questionnaire.specialization_id) or "").casefold()
+        if "гастро" in specialty and "детск" not in specialty:
+            return await medications_question(db, questionnaire)
     if step in GASTRO_FIXED_TEXTS and questionnaire.visit_type == "primary":
         specialty = (await specialization_name(db, questionnaire.specialization_id) or "").casefold()
         if "гастро" in specialty and "детск" not in specialty:
@@ -185,6 +218,7 @@ async def uses_new_gastro_anamnesis(db: AsyncSession, questionnaire: Questionnai
 _NEGATIVE_MEDICATIONS = frozenset({
     "нет", "не принимаю", "ничего не принимаю", "никакие", "нет препаратов",
     "не принимаю препараты", "ничего", "нет лекарств", "не помню",
+    "препараты не принимаю",
 })
 _DOSE_RE = re.compile(
     r"\d+(?:[.,]\d+)?\s*(?:мг|мкг|г|гр|ме|мл|ед|кап|капс|капсул|таб|табл|таблет|доз|"

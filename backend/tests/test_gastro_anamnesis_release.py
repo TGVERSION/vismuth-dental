@@ -111,6 +111,27 @@ def test_progress_total_is_sent_for_gastro_flow(monkeypatch):
     assert descriptor.progress_total == 20
 
 
+def test_medications_question_starts_with_ostalnye_only_if_meds_were_named(monkeypatch):
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    q, db = make_questionnaire(current_step='medications'), AsyncMock()
+
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert (descriptor.text or '').startswith('Перечислите препараты, витамины и БАД')
+    assert 'через запятую' in (descriptor.text or '')
+    assert 'Если дозировку не помните' not in (descriptor.text or '')
+
+    prior = SimpleNamespace(step_key='pressure_meds', answer_text='лозартан 50 мг')
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[prior]))
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert (descriptor.text or '').startswith('Перечислите остальные препараты')
+
+    silent = SimpleNamespace(step_key='pressure_meds', answer_text='Ничего не принимаю')
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[silent]))
+    descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+    assert (descriptor.text or '').startswith('Перечислите препараты')
+
+
 def test_medications_doses_step_has_no_chip_and_explains_format(monkeypatch):
     monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=[]))
     monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))

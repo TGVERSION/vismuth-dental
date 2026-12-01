@@ -37,7 +37,7 @@ def test_separate_answers_reach_doctor_without_losing_longstanding_symptoms(chat
         recorded.append(SimpleNamespace(step_key=step, kind='answer', answer_text=saved.await_args.kwargs['answer_text']))
     summary = {}
     append_gastro_chat_answers(summary, recorded)
-    assert 'Реже раза в день' in summary['complaints']
+    assert 'Не каждый день' in summary['complaints']
     assert 'Твёрдый, комочками' in summary['complaints']
     assert 'Недавних изменений привычного стула не отмечает' in summary['complaints']
     assert 'Примеси в кале: Примесей в кале не замечал(а)' in summary['complaints']

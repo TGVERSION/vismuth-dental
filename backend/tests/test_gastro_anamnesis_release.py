@@ -190,6 +190,38 @@ def test_prefer_not_is_not_offered_anywhere(monkeypatch):
     assert 'prefer_not' not in {choice['value'] for choice in descriptor.choices}
 
 
+def test_shortened_copy_and_removed_name_chips():
+    pressure = GASTRO_CHAT_QUESTIONS['pressure']['text']
+    assert len(pressure) < 200
+    assert 'Если вы принимаете таблетки от давления' in pressure
+
+    assert [c['value'] for c in GASTRO_CHAT_QUESTIONS['pressure_meds']['choices']] == ['none']
+    assert GASTRO_CHAT_QUESTIONS['diabetes_details']['choices'] == []
+    assert 'инсулин' not in GASTRO_CHAT_QUESTIONS['diabetes_details']['text']
+    assert 'Например' not in GASTRO_CHAT_QUESTIONS['thyroid']['text']
+    assert [c['value'] for c in GASTRO_CHAT_QUESTIONS['thyroid_details']['choices']] == ['no_meds']
+
+    surgery = GASTRO_CHAT_QUESTIONS['surgery_trauma']['text']
+    assert 'Для гастроэнтеролога' not in surgery
+    assert 'можно указать год' not in surgery
+
+    stool = GASTRO_CHAT_QUESTIONS['stool_frequency']
+    assert 'Выберите подходящий вариант' not in stool['text']
+    less_daily = next(c for c in stool['choices'] if c['value'] == 'less_daily')
+    assert less_daily['label'] == 'Не каждый день'
+
+    family = GASTRO_CHAT_QUESTIONS['family_history']['text']
+    assert family.startswith('Известны ли')
+    assert 'Если да — напишите' not in family
+    assert 'другие серьёзные болезни' not in family
+
+    from app.services.questionnaire_flow import GASTRO_FIXED_TEXTS
+    assert 'Напишите своими словами' not in GASTRO_FIXED_TEXTS['chronic']
+    medications = GASTRO_FIXED_TEXTS['medications']
+    assert 'Обязательно с дозировкой' in medications
+    assert 'обезболивающие' not in medications
+
+
 def test_other_specialties_keep_old_chain_and_texts(monkeypatch):
     saved = AsyncMock()
     monkeypatch.setattr(flow, 'add_answer', saved)

@@ -127,7 +127,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'pregnant', label: 'Беременность есть' },
       { value: 'possible', label: 'Возможна' },
       { value: 'no', label: 'Нет' },
-      { value: 'not_applicable', label: 'Не относится ко мне' },
     ],
     choice_only: true,
     heading: 'Беременность',

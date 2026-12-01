@@ -59,7 +59,7 @@ def test_full_anamnesis_sequence_for_adult_primary_gastro(monkeypatch):
         ('thyroid_details', {'value': 'аутоиммунный тиреоидит, эутирокс 50'}, 'chronic'),
         ('chronic', {'value': 'остеохондроз'}, 'surgery_trauma'),
         ('surgery_trauma', {'value': 'аппендэктомия в 2010'}, 'pregnancy_now'),
-        ('pregnancy_now', {'choice': 'not_applicable'}, 'medications'),
+        ('pregnancy_now', {'choice': 'no'}, 'medications'),
         ('medications', {'value': 'омепразол 20 мг утром'}, 'allergy'),
     ]
     for step, payload, expected in steps:

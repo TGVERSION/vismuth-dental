@@ -143,7 +143,6 @@ GASTRO_CHAT_QUESTIONS = {
             {'value': 'pregnant', 'label': 'Беременность есть'},
             {'value': 'possible', 'label': 'Возможна'},
             {'value': 'no', 'label': 'Нет'},
-            {'value': 'not_applicable', 'label': 'Не относится ко мне'},
         ],
         'choice_only': True,
         'heading': 'Беременность',

@@ -87,3 +87,70 @@ def test_followup_uses_only_relevant_missing_facts(kind, missing):
     assert 'где именно болит' not in system
     assert 'PATIENT-ONLY' not in system
     assert 'когда началась' not in system
+
+
+def test_generic_location_reply_asks_character_instead_of_repeating_location():
+    class Client:
+        ainvoke = AsyncMock(side_effect=AssertionError('Pain questions use fixed wording'))
+
+        def with_structured_output(self, _):
+            return AsyncMock(ainvoke=AsyncMock(
+                side_effect=[progress(symptom_type='pain', has_onset=True)],
+            ))
+
+    service = CollectFormService(Client(), 6)
+    history = [
+        {'role': 'user', 'text': 'Боль в животе'},
+        {'role': 'assistant', 'text': 'Где именно болит?'},
+        {'role': 'user', 'text': 'В животе'},
+    ]
+    answer = asyncio.run(service.run(CollectFormRequest(messages=history)))
+    assert answer.status == 'question'
+    assert answer.messages.text == (
+        'Как вы ощущаете боль? Например, она ноющая, режущая или схваткообразная?'
+    )
+
+
+def test_missing_complaint_extraction_does_not_repeat_whats_wrong_question():
+    empty_progress = FormProgress.model_validate({
+        'complaints': {'status': 'empty'},
+        'medications': {'status': 'empty'},
+        'allergy_anamnesis': {'status': 'empty'},
+    })
+
+    class Client:
+        ainvoke = AsyncMock(side_effect=AssertionError('Pain questions use fixed wording'))
+
+        def with_structured_output(self, _):
+            return AsyncMock(ainvoke=AsyncMock(side_effect=[empty_progress]))
+
+    service = CollectFormService(Client(), 6)
+    history = [{'role': 'user', 'text': 'Боль в животе'}]
+    answer = asyncio.run(service.run(CollectFormRequest(messages=history)))
+    assert answer.status == 'question'
+    assert answer.messages.text == 'Где именно болит?'
+    assert answer.state.complaints.status == 'filled'
+    assert answer.state.complaints.symptom_type == 'pain'
+
+
+def test_all_pain_questions_asked_ends_collection_without_repeats():
+    class Client:
+        ainvoke = AsyncMock(side_effect=AssertionError('Pain questions use fixed wording'))
+
+        def with_structured_output(self, _):
+            return AsyncMock(ainvoke=AsyncMock(
+                side_effect=[progress(symptom_type='pain', has_onset=True)],
+            ))
+
+    service = CollectFormService(Client(), 6)
+    history = [
+        {'role': 'user', 'text': 'Боль в животе'},
+        {'role': 'assistant', 'text': 'Где именно болит?'},
+        {'role': 'user', 'text': 'В животе'},
+        {'role': 'assistant', 'text': 'Как вы ощущаете боль? Например, она ноющая, режущая или схваткообразная?'},
+        {'role': 'user', 'text': 'Не знаю'},
+        {'role': 'assistant', 'text': 'Когда началась боль?'},
+        {'role': 'user', 'text': 'Не помню'},
+    ]
+    answer = asyncio.run(service.run(CollectFormRequest(messages=history)))
+    assert answer.status == 'complete'

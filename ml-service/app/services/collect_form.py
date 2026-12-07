@@ -19,6 +19,7 @@ from app.schemas import (
     CollectFormRequest,
     CollectionTarget,
     CollectStatus,
+    Complaints,
     FieldStatus,
     FormField,
     FormProgress,
@@ -82,6 +83,76 @@ def _recognize_explicit_pain_details(progress: FormProgress, request: CollectFor
         previous_question = ""
     if has_description and description_only:
         complaint.has_onset = False
+
+
+_COMPLAINT_CONTEXT_PREFIX = "Контекст: специализация — "
+_SYMPTOM_PATTERNS = (
+    ("heartburn", re.compile(r"изжог|жжен|кисл|рефлюкс|отрыжк", re.IGNORECASE)),
+    ("stool", re.compile(r"стул|понос|диаре|запор|дефекац", re.IGNORECASE)),
+    ("pain", re.compile(r"бол", re.IGNORECASE)),
+)
+
+
+def _patient_texts(request: CollectFormRequest) -> list[str]:
+    """Ответы пациента без служебной строки контекста."""
+    return [
+        message.text.strip()
+        for index, message in enumerate(request.messages[-_HISTORY_LIMIT:])
+        if message.role == ChatRole.USER
+        and message.text.strip()
+        and not (index == 0 and message.text.startswith(_COMPLAINT_CONTEXT_PREFIX))
+    ]
+
+
+def _fill_complaints_from_history(
+    progress: FormProgress,
+    request: CollectFormRequest,
+) -> None:
+    """Не даёт спросить «Что вас беспокоит?», если пациент уже это написал.
+
+    Извлечение иногда возвращает complaints=empty для короткой фразы
+    («Боль в животе»), и тогда сервис задавал общий первый вопрос повторно.
+    Если в истории есть ответ пациента, считаем жалобу названной.
+    """
+    complaint = progress.complaints
+    if complaint.status != FieldStatus.EMPTY:
+        return
+    texts = _patient_texts(request)
+    if not texts:
+        return
+    value = texts[-1]
+    complaint.status = FieldStatus.FILLED
+    complaint.value = value
+    complaint.symptom_type = "other"
+    for symptom_type, pattern in _SYMPTOM_PATTERNS:
+        if pattern.search(value):
+            complaint.symptom_type = symptom_type
+            break
+
+
+def _asked_questions(request: CollectFormRequest) -> set[str]:
+    return {
+        message.text
+        for message in request.messages
+        if message.role == ChatRole.ASSISTANT
+    }
+
+
+def _choose_pain_question(
+    complaint: Complaints,
+    request: CollectFormRequest,
+) -> str | None:
+    """Следующий недостающий вопрос о боли, без повторов.
+
+    Если на «Где именно болит?» пациент ответил общо («В животе»),
+    повторять тот же вопрос нельзя: спрашиваем следующий признак.
+    None — все формулировки уже заданы, сбор деталей пора завершать.
+    """
+    asked = _asked_questions(request)
+    for flag, text in _PAIN_QUESTIONS:
+        if not getattr(complaint, flag) and text not in asked:
+            return text
+    return None
 
 
 # Первый вопрос по полю: формулировка фиксирована, LLM не зовём.
@@ -172,6 +243,7 @@ class CollectFormService:
 
     async def run(self, request: CollectFormRequest) -> CollectFormAnswer:
         progress = _merge(request.state, await self._extract(request))
+        _fill_complaints_from_history(progress, request)
         _recognize_explicit_pain_details(progress, request)
         target = _next_target(progress)
 
@@ -189,11 +261,25 @@ class CollectFormService:
                 state=progress,
             )
 
+        if (
+            target == CollectionTarget.COMPLAINTS_DETAIL
+            and progress.complaints.symptom_type == "pain"
+        ):
+            text = _choose_pain_question(progress.complaints, request)
+            if text is None:
+                # Все вопросы о боли уже заданы, но детали так и не собраны.
+                # Не повторяем их: завершаем сбор, дальше идут фиксированные шаги.
+                return CollectFormAnswer(
+                    status=CollectStatus.COMPLETE,
+                    missing_fields=progress.missing(),
+                    state=progress,
+                )
+        else:
+            text = await self._question(target, progress, request)
+
         return CollectFormAnswer(
             status=CollectStatus.QUESTION,
-            messages=AssistantMessage(
-                text=await self._question(target, progress, request),
-            ),
+            messages=AssistantMessage(text=text),
             next_field=target,
             missing_fields=progress.missing(),
             state=progress,

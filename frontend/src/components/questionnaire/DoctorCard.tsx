@@ -34,12 +34,13 @@ export const DoctorCard = ({
       onClick={() => onSelect(doctor)}
       disabled={disabled}
       aria-busy={isPending || undefined}
-      className="flex min-h-[140px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[164px]"
+      className="flex min-h-[116px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[135px]"
     >
       {/*
         Фото вплотную к левому, верхнему и нижнему краю карточки.
-        Пропорция колонки близка к портретной (как у фото врачей 547×800),
-        поэтому снимок не обрезается по лицу — только поля вокруг.
+        Пропорция колонки — как у карточек ЕМЦ (≈1:1,2), а не «высокий
+        прямоугольник»: снимок любого формата заполняет колонку, лишнее
+        обрезается снизу (object-top), голова остаётся в кадре.
       */}
       <span className="relative block w-24 shrink-0 self-stretch sm:w-28">
         <SafeImage

@@ -34,25 +34,28 @@ export const DoctorCard = ({
       onClick={() => onSelect(doctor)}
       disabled={disabled}
       aria-busy={isPending || undefined}
-      className="flex w-full items-center gap-3 rounded-2xl bg-[var(--q-surface)] p-3 text-left disabled:opacity-60 sm:gap-4 sm:p-4"
+      className="flex min-h-[88px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[104px]"
     >
-      <SafeImage
-        src={doctor.photo_url}
-        alt=""
-        width={96}
-        height={96}
-        className="h-20 w-20 shrink-0 rounded-2xl object-cover sm:h-24 sm:w-24"
-        fallback={
-          <span
-            aria-hidden="true"
-            className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[var(--q-brand)] text-xl font-medium text-[var(--q-brand-contrast)] sm:h-24 sm:w-24 sm:text-2xl"
-          >
-            {initials(fullName)}
-          </span>
-        }
-      />
+      {/* Фото вплотную к левому, верхнему и нижнему краю карточки. */}
+      <span className="relative block w-24 shrink-0 self-stretch sm:w-28">
+        <SafeImage
+          src={doctor.photo_url}
+          alt=""
+          width={160}
+          height={160}
+          className="absolute inset-0 h-full w-full object-cover"
+          fallback={
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 flex items-center justify-center bg-[var(--q-brand)] text-xl font-medium text-[var(--q-brand-contrast)] sm:text-2xl"
+            >
+              {initials(fullName)}
+            </span>
+          }
+        />
+      </span>
 
-      <span className="min-w-0 flex-1">
+      <span className="flex min-w-0 flex-1 flex-col justify-center py-3 pr-3 pl-3 sm:py-4 sm:pr-4 sm:pl-4">
         <span className="block text-[15px] leading-snug font-medium sm:text-base">
           {fullName}
         </span>
@@ -64,7 +67,7 @@ export const DoctorCard = ({
       {isPending ? (
         <span
           aria-hidden="true"
-          className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent"
+          className="mr-3 h-5 w-5 shrink-0 self-center animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent sm:mr-4"
         />
       ) : null}
     </button>

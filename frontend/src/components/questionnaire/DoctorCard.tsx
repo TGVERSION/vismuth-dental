@@ -34,18 +34,18 @@ export const DoctorCard = ({
       onClick={() => onSelect(doctor)}
       disabled={disabled}
       aria-busy={isPending || undefined}
-      className="flex w-full items-center gap-3 rounded-2xl bg-[var(--q-surface)] p-3 text-left disabled:opacity-60"
+      className="flex w-full items-center gap-3 rounded-2xl bg-[var(--q-surface)] p-3 text-left disabled:opacity-60 sm:gap-4 sm:p-4"
     >
       <SafeImage
         src={doctor.photo_url}
         alt=""
-        width={56}
-        height={56}
-        className="h-14 w-14 shrink-0 rounded-xl object-cover"
+        width={96}
+        height={96}
+        className="h-20 w-20 shrink-0 rounded-2xl object-cover sm:h-24 sm:w-24"
         fallback={
           <span
             aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--q-brand)] text-base font-medium text-[var(--q-brand-contrast)]"
+            className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[var(--q-brand)] text-xl font-medium text-[var(--q-brand-contrast)] sm:h-24 sm:w-24 sm:text-2xl"
           >
             {initials(fullName)}
           </span>
@@ -53,7 +53,9 @@ export const DoctorCard = ({
       />
 
       <span className="min-w-0 flex-1">
-        <span className="block font-medium">{fullName}</span>
+        <span className="block text-[15px] leading-snug font-medium sm:text-base">
+          {fullName}
+        </span>
         <span className="mt-1 block text-sm text-[var(--q-accent)]">
           {doctorSpecializationNames(doctor).join(', ')}
         </span>

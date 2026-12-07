@@ -233,7 +233,7 @@ export const describeStep = (
     case 'choose_doctor':
       return {
         ...emptyStep(step, 'choose_doctor'),
-        title: 'Выберите врача',
+        title: 'К кому вы записаны?',
         options: env.doctors,
       };
 

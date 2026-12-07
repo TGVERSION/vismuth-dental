@@ -34,20 +34,24 @@ export const DoctorCard = ({
       onClick={() => onSelect(doctor)}
       disabled={disabled}
       aria-busy={isPending || undefined}
-      className="flex min-h-[88px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[104px]"
+      className="flex min-h-[140px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[164px]"
     >
-      {/* Фото вплотную к левому, верхнему и нижнему краю карточки. */}
+      {/*
+        Фото вплотную к левому, верхнему и нижнему краю карточки.
+        Пропорция колонки близка к портретной (как у фото врачей 547×800),
+        поэтому снимок не обрезается по лицу — только поля вокруг.
+      */}
       <span className="relative block w-24 shrink-0 self-stretch sm:w-28">
         <SafeImage
           src={doctor.photo_url}
           alt=""
-          width={160}
-          height={160}
-          className="absolute inset-0 h-full w-full object-cover"
+          width={200}
+          height={300}
+          className="absolute inset-0 h-full w-full object-cover object-top"
           fallback={
             <span
               aria-hidden="true"
-              className="absolute inset-0 flex items-center justify-center bg-[var(--q-brand)] text-xl font-medium text-[var(--q-brand-contrast)] sm:text-2xl"
+              className="absolute inset-0 flex items-center justify-center bg-[var(--q-brand)] text-2xl font-medium text-[var(--q-brand-contrast)] sm:text-3xl"
             >
               {initials(fullName)}
             </span>
@@ -55,11 +59,11 @@ export const DoctorCard = ({
         />
       </span>
 
-      <span className="flex min-w-0 flex-1 flex-col justify-center py-3 pr-3 pl-3 sm:py-4 sm:pr-4 sm:pl-4">
-        <span className="block text-[15px] leading-snug font-medium sm:text-base">
+      <span className="flex min-w-0 flex-1 flex-col justify-center py-4 pr-4 pl-4">
+        <span className="block text-base leading-snug font-medium sm:text-lg">
           {fullName}
         </span>
-        <span className="mt-1 block text-sm text-[var(--q-accent)]">
+        <span className="mt-1 block text-sm text-[var(--q-accent)] sm:text-base">
           {doctorSpecializationNames(doctor).join(', ')}
         </span>
       </span>
@@ -67,7 +71,7 @@ export const DoctorCard = ({
       {isPending ? (
         <span
           aria-hidden="true"
-          className="mr-3 h-5 w-5 shrink-0 self-center animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent sm:mr-4"
+          className="mr-4 h-5 w-5 shrink-0 self-center animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent"
         />
       ) : null}
     </button>

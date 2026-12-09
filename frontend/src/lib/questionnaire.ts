@@ -298,6 +298,8 @@ export interface ChatPrompt {
   text: string;
   chips: ChatChip[];
   input: ChatInputMode;
+  /** Предел длины ответа для этого шага (backend может поднять его). */
+  maxLength: number;
 }
 
 const stepText = (step: QuestionnaireStep): string =>
@@ -316,6 +318,7 @@ const choiceChips = (
 /** Вопрос чата по шагу сервера: текст, быстрые ответы и режим поля ввода. */
 export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
   const stepKey = step.step_key;
+  const maxLength = step.max_length ?? ANSWER_MAX_LENGTH;
 
   if (
     stepKey === 'choose_specialization' ||
@@ -330,6 +333,7 @@ export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
         label: item.name,
       })),
       input: 'locked',
+      maxLength,
     };
   }
 
@@ -339,6 +343,7 @@ export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
       text: VISIT_TYPE_QUESTION,
       chips: choiceChips(step, 'choice'),
       input: 'locked',
+      maxLength,
     };
   }
 
@@ -348,6 +353,7 @@ export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
       text: stepText(step),
       chips: choiceChips(step, 'choice'),
       input: 'locked',
+      maxLength,
     };
   }
 
@@ -357,6 +363,7 @@ export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
       text: stepText(step),
       chips: choiceChips(step, 'select'),
       input: 'with_choice',
+      maxLength,
     };
   }
 
@@ -367,7 +374,7 @@ export const chatPrompt = (step: QuestionnaireStep): ChatPrompt => {
     chips.push({ kind: 'none', label: NONE_LABEL });
   }
 
-  return { stepKey, text: stepText(step), chips, input: 'text' };
+  return { stepKey, text: stepText(step), chips, input: 'text', maxLength };
 };
 
 /** Действие пациента в чате. */
@@ -545,12 +552,15 @@ export interface ClampedAnswer {
 }
 
 /** Обрезка ответа до предела с признаком, что обрезка произошла. */
-export const clampAnswer = (text: string): ClampedAnswer => {
-  if (text.length <= ANSWER_MAX_LENGTH) {
+export const clampAnswer = (
+  text: string,
+  maxLength: number = ANSWER_MAX_LENGTH,
+): ClampedAnswer => {
+  if (text.length <= maxLength) {
     return { value: text, truncated: false };
   }
 
-  return { value: text.slice(0, ANSWER_MAX_LENGTH), truncated: true };
+  return { value: text.slice(0, maxLength), truncated: true };
 };
 
 /**

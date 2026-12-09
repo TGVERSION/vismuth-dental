@@ -88,6 +88,7 @@ export const findMainDiagnosisSection = <
 >(
   sections: T[],
 ): T | undefined =>
+  sections.find((section) => isMainDiagnosisField(section.sectionKey)) ??
   sections.find((section) =>
     isMainDiagnosisField(section.sectionKey, section.label),
   );

@@ -22,11 +22,17 @@ from ..config import settings
 from ..models.clinic import Clinic
 from ..models.questionnaire import Questionnaire
 from .dental.flow import FIRST_STEP as DENTAL_FIRST_STEP, DentalAnswers, GroupAnswer
+from .dental_sp12.flow import Sp12Answers
+from .dental_sp12.questions import BIRTH_DATE_KEY as SP12_BIRTH_DATE_KEY
+from .dental_sp12.questions import FIRST_STEP as SP12_FIRST_STEP
 from .questionnaire_limits import ensure_clinic_subscription_active, hash_session_token
 
 # Сколько дней после создания работает ссылка.
 INVITE_TTL_DAYS = 7
 NAME_MAX_LEN = 255
+# Тестовые ссылки варианта sp12 не спрашивают дату рождения: подставляем
+# фиктивную, чтобы проверить печать и карточку.
+SP12_TEST_BIRTH_DATE = date(1985, 1, 1)
 
 RegistryStatus = Literal["invited", "in_progress", "completed", "printed", "signed"]
 
@@ -76,8 +82,7 @@ def _bad_request(exc: InviteInputError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-async def create_invite(
-    db: AsyncSession,
+def _build_invite(
     clinic: Clinic,
     *,
     last_name: str,
@@ -86,7 +91,6 @@ async def create_invite(
     created_by_membership_id: Optional[UUID],
     birth_date: Optional[date] = None,
 ) -> tuple[Questionnaire, str]:
-    """Создаёт анкету по персональной ссылке; возвращает её и токен ссылки."""
     if clinic.questionnaire_kind not in {"dental", "mixed"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -101,27 +105,75 @@ async def create_invite(
     # сотрудник под своим входом — их не ограничиваем.
     ensure_clinic_subscription_active(clinic)
 
+    dental_form = getattr(clinic, "dental_form", "standard") or "standard"
+    if dental_form == "sp12":
+        if birth_date is None:
+            raise _bad_request(InviteInputError("Укажите дату рождения"))
+        current_step = SP12_FIRST_STEP
+        dental_answers = Sp12Answers(
+            fields={SP12_BIRTH_DATE_KEY: birth_date.isoformat()},
+        ).model_dump()
+    else:
+        current_step = DENTAL_FIRST_STEP
+        dental_answers = DentalAnswers(flow_version=2, groups={
+            "about.birth_date": GroupAnswer(text=birth_date.isoformat())
+        } if birth_date else {}).model_dump()
+
     raw_token = secrets.token_urlsafe(32)
     questionnaire = Questionnaire(
         clinic_id=clinic.id,
         kind="dental",
+        dental_form=dental_form,
         visit_type="primary",
         status="invited",
-        current_step=DENTAL_FIRST_STEP,
+        current_step=current_step,
         patient_last_name=last,
         patient_first_name=first,
         patient_middle_name=middle,
         invite_expires_at=invite_expires_at(datetime.now(timezone.utc)),
         created_by_membership_id=created_by_membership_id,
         session_token_hash=hash_session_token(raw_token),
-        dental_answers=DentalAnswers(flow_version=2, groups={
-            "about.birth_date": GroupAnswer(text=birth_date.isoformat())
-        } if birth_date else {}).model_dump(),
+        dental_answers=dental_answers,
+    )
+    return questionnaire, raw_token
+
+
+async def create_invite(
+    db: AsyncSession,
+    clinic: Clinic,
+    *,
+    last_name: str,
+    first_name: str,
+    middle_name: Optional[str],
+    created_by_membership_id: Optional[UUID],
+    birth_date: Optional[date] = None,
+) -> tuple[Questionnaire, str]:
+    """Создаёт анкету по персональной ссылке; возвращает её и токен ссылки."""
+    questionnaire, raw_token = _build_invite(
+        clinic, last_name=last_name, first_name=first_name, middle_name=middle_name,
+        created_by_membership_id=created_by_membership_id, birth_date=birth_date,
     )
     db.add(questionnaire)
     await db.commit()
     await db.refresh(questionnaire)
     return questionnaire, raw_token
+
+
+async def create_test_invites(db: AsyncSession, clinic: Clinic) -> list[tuple[Questionnaire, str]]:
+    """Создаёт пять тестовых приглашений в одной транзакции."""
+    dental_form = getattr(clinic, "dental_form", "standard") or "standard"
+    birth_date = SP12_TEST_BIRTH_DATE if dental_form == "sp12" else None
+    invites = [
+        _build_invite(
+            clinic, last_name="Тестовая", first_name=f"Анкета {number}",
+            middle_name=None, created_by_membership_id=None,
+            birth_date=birth_date,
+        )
+        for number in range(1, 6)
+    ]
+    db.add_all([questionnaire for questionnaire, _ in invites])
+    await db.commit()
+    return invites
 
 
 async def regenerate_invite_token(db: AsyncSession, questionnaire: Questionnaire) -> str:

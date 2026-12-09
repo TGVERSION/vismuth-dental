@@ -18,7 +18,7 @@ import {
 import { printSheet } from '@/lib/registry-print';
 import { AnketaPrintSheet } from './AnketaPrintSheet';
 import { DentalCardBody } from './DentalCardBody';
-import { RegistryStatusBadge } from './RegistryStatusBadge';
+import { Sp12PrintSheet } from './Sp12PrintSheet';
 
 /** Режим печати анкеты: правила в globals.css действуют только под ним. */
 const PRINT_MODE_ATTR = 'data-print-mode';
@@ -160,16 +160,17 @@ export const RegistryDetail = ({
     );
 
   return (
-    <article className="flex flex-col gap-9">
+    <article className="flex min-w-0 flex-col gap-9 break-words">
       {/* Шапка — как у карточки анкеты врача. */}
       <header className="flex flex-wrap items-baseline gap-x-9 gap-y-2 text-[var(--ui-color-alabaster-950)]">
         <h2 className="min-w-0 flex-1 truncate text-[length:var(--ui-font-size-20)] font-normal">
           {patientFullName(questionnaire)}
         </h2>
-        <span className="shrink-0 text-[length:var(--ui-font-size-14)]">
-          {registryWhenLine(questionnaire)}
-        </span>
-        <RegistryStatusBadge status={questionnaire.status} />
+        {questionnaire.completed_at ? (
+          <span className="shrink-0 text-[length:var(--ui-font-size-14)]">
+            {registryWhenLine(questionnaire)}
+          </span>
+        ) : null}
       </header>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -243,13 +244,19 @@ export const RegistryDetail = ({
         </p>
       )}
 
-      {isPrinting && sheet ? <AnketaPrintSheet sheet={sheet} /> : null}
+      {isPrinting && sheet ? (
+        sheet.kind === 'sp12' ? (
+          <Sp12PrintSheet sheet={sheet} />
+        ) : (
+          <AnketaPrintSheet sheet={sheet} />
+        )
+      ) : null}
 
       {newUrl ? (
         <ModalShell
           title="Новая ссылка"
           onClose={() => setNewUrl(null)}
-          closeDisabled
+          dismissDisabled
         >
           <p className="mb-4 text-sm text-[var(--ui-color-alabaster-950)]">
             Прежняя ссылка больше не работает.

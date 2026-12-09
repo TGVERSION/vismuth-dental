@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from .clinic import DentalForm
+
 
 class PublicLinkDoctor(BaseModel):
     membership_id: UUID
@@ -85,6 +87,22 @@ class StepDescriptorResponse(BaseModel):
     )
     date_min: Optional[str] = None
     date_max: Optional[str] = None
+    fields: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description=(
+            "Вариант sp12, step_type=sp12_form: описание полей шага "
+            "[{key, kind, label, required, options?, text?, numeric?, visible_if?}]. "
+            "Вложенные уточнения — в options[].detail."
+        ),
+    )
+    dental_form: Optional[DentalForm] = Field(
+        default=None,
+        description="Вариант стоматологической анкеты текущей анкеты: standard | sp12.",
+    )
+    max_length: Optional[int] = Field(
+        default=None,
+        description="Лимит длины текстового ответа на этом шаге (символы).",
+    )
     appointment_date: Optional[str] = None
     appointment_time: Optional[str] = None
     code: Optional[str] = Field(
@@ -127,6 +145,13 @@ class PublicInviteResponse(BaseModel):
     button_color: Optional[str] = None
     patient_first_name: Optional[str] = None
     patient_middle_name: Optional[str] = None
+    dental_form: DentalForm = Field(
+        default="standard",
+        description=(
+            "Вариант анкеты этой ссылки (снимок): standard — текущая "
+            "стоматологическая, sp12 — вкладыш 043/у."
+        ),
+    )
     blocked: bool = False
     block_code: Optional[str] = Field(
         default=None,
@@ -184,6 +209,15 @@ class QuestionnaireAnswerRequest(BaseModel):
         default=None,
         max_length=64,
         description="Стоматологическая анкета: свой текст по ключу группы.",
+    )
+    fields: Optional[dict[str, str | list[str]]] = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "Вариант sp12 (step_type=sp12_form): плоская карта ответов шага "
+            "{ключ_поля: значение | список значений}. Числа и даты — строкой; "
+            "вложенные уточнения пишутся в свои ключи."
+        ),
     )
     first_name: Optional[str] = Field(default=None, max_length=255)
     middle_name: Optional[str] = Field(default=None, max_length=255)

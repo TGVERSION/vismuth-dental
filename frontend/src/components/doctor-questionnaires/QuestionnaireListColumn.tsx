@@ -3,6 +3,7 @@
 import type { DoctorQuestionnaireListItem } from '@/api';
 import type { QuestionnaireListError } from '@/hooks/useDoctorQuestionnaireList';
 import { formatDateLabel } from '@/lib/calendar';
+import { toDateInputValue } from '@/lib/questionnaire';
 import { useMyClinic } from '@/hooks/useMyClinic';
 import { LinksQrButton } from './LinksQrButton';
 import { QuestionnaireFilters } from './QuestionnaireFilters';
@@ -43,6 +44,10 @@ export const QuestionnaireListColumn = ({
 }: QuestionnaireListColumnProps) => {
   const { clinic } = useMyClinic();
   const hasFilters = search.trim() !== '';
+  const daysFromToday =
+    (Date.parse(date) - Date.parse(toDateInputValue(now))) / 86_400_000;
+  const dayLabel =
+    ['Вчера', 'Сегодня', 'Завтра'][daysFromToday + 1] ?? formatDateLabel(date);
 
   const renderBody = () => {
     // На повторной загрузке прежние строки остаются на месте, но если их нет —
@@ -124,7 +129,7 @@ export const QuestionnaireListColumn = ({
 
       <div className="custom-scrollbar mt-6 flex-1 overflow-x-hidden overflow-y-auto">
         <h2 className="px-0 py-2.25 text-[14px] font-medium">
-          {formatDateLabel(date)}
+          {dayLabel}
         </h2>
         {renderBody()}
       </div>

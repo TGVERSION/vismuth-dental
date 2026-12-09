@@ -3,6 +3,9 @@ import {
   readDentalDraft,
   saveDentalDraft,
   clearDentalDraft,
+  readSp12Draft,
+  saveSp12Draft,
+  clearSp12Draft,
   DENTAL_DRAFT_TTL_MS,
 } from './dental-draft-storage';
 const storage = () => {
@@ -85,5 +88,46 @@ describe('dental draft lifetime and isolation', () => {
     };
     expect(() => saveDentalDraft(denied, 'q', 'step', 1, draft)).not.toThrow();
     expect(readDentalDraft(denied, 'q', 'step', 1)).toBeNull();
+  });
+});
+
+describe('черновик варианта sp12', () => {
+  it('хранится отдельно от текущей анкеты и очищается только свой', () => {
+    const store = storage();
+    const sp12 = { allergy: 'yes', allergy_sources: ['latex'] };
+    saveSp12Draft(store, 'q1', 'sp12_allergy', 3, sp12, 100, 'baseline');
+    saveDentalDraft(store, 'q1', 'dental_reason', 1, draft, 100);
+
+    // Один и тот же id анкеты, но варианты не смешиваются.
+    expect(readDentalDraft(store, 'q1', 'sp12_allergy', 3, 101, 'baseline')).toBeNull();
+    expect(readSp12Draft(store, 'q1', 'sp12_allergy', 3, 101, 'baseline')).toEqual(sp12);
+    expect(readSp12Draft(store, 'q1', 'sp12_allergy', 4, 101, 'changed')).toBeNull();
+
+    clearSp12Draft(store, 'q1');
+    expect(readSp12Draft(store, 'q1', 'sp12_allergy', 3, 101)).toBeNull();
+    expect(readDentalDraft(store, 'q1', 'dental_reason', 1, 101)).toEqual(draft);
+  });
+
+  it('ключ хранилища называет вариант', () => {
+    const store = storage();
+    saveSp12Draft(store, 'q1', 'sp12_about', 1, { filled_by: 'patient' }, 100);
+    expect([...store.values.keys()]).toEqual([
+      'vismuth.dental.draft.sp12.q1',
+    ]);
+    expect(
+      readSp12Draft(store, 'q1', 'sp12_about', 1, 100 + DENTAL_DRAFT_TTL_MS),
+    ).toBeNull();
+  });
+
+  it('битый черновик sp12 не роняет восстановление', () => {
+    const store = storage();
+    store.setItem(
+      'vismuth.dental.draft.sp12.q1',
+      JSON.stringify({
+        expires: 100 + DENTAL_DRAFT_TTL_MS,
+        steps: { sp12_about: { revision: 1, draft: { filled_by: 42 } } },
+      }),
+    );
+    expect(readSp12Draft(store, 'q1', 'sp12_about', 1, 101)).toBeNull();
   });
 });

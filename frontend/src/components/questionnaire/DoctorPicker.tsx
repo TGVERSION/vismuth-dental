@@ -69,7 +69,7 @@ export const DoctorPicker = ({
 
   return (
     <div className="q-screen flex flex-col px-4 pt-8">
-      <h1 className="text-[24px] font-bold">Выберите врача</h1>
+      <h1 className="text-[24px] font-bold">К кому вы записаны?</h1>
 
       <div className="relative mt-6">
         <div

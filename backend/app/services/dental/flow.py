@@ -1,6 +1,6 @@
 """Сценарий стоматологической анкеты без базы данных.
 
-Шаги: повод → боль (только если «Болит зуб») → здоровье → уточнения по
+Шаги: повод → здоровье → уточнения по
 отмеченному (если им есть что уточнять) → о вас → готово. Модуль чистый:
 получает прежние ответы и ответ на шаг, возвращает новые ответы и следующий
 шаг. Сохранение — в `questionnaire_flow`.
@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from .questions import (
+    ALLERGY_REACTION,
     ABOUT_GROUPS,
     HEALTH_BY_VALUE,
     HEALTH_ITEMS,
@@ -21,6 +22,7 @@ from .questions import (
     PAIN_GROUPS,
     REASON,
     Group,
+    is_uncertain_choice,
 )
 
 STEP_REASON = "dental_reason"
@@ -92,6 +94,7 @@ class DentalAnswers(BaseModel):
 
     # JSON без версии относится к существующему одностраничному сценарию.
     flow_version: int = 1
+    form_mode: bool = False
     health: list[str] | None = None
     health_unknown: list[str] = Field(default_factory=list)
     health_answered: list[str] = Field(default_factory=list)
@@ -163,6 +166,10 @@ def detail_pages(answers: DentalAnswers) -> dict[str, tuple[Group, ...]]:
             continue
         if item.value in {"medications", "allergy"}:
             flush()
+            if item.value == "allergy" and answers.form_mode:
+                pages["dental_details_allergy"] = (item.detail_groups[0],)
+                pages["dental_details_allergy_reaction"] = (item.detail_groups[1],)
+                continue
             pages[f"dental_details_{item.value}"] = item.detail_groups
             continue
         if len(pending) + len(item.detail_groups) > 3:
@@ -176,8 +183,6 @@ def detail_pages(answers: DentalAnswers) -> dict[str, tuple[Group, ...]]:
 
 def dental_route(answers: DentalAnswers) -> list[str]:
     route = [STEP_REASON]
-    if has_pain(answers):
-        route.append(STEP_PAIN)
     if answers.flow_version == 2:
         return [*route, *HEALTH_PAGE_KEYS, *detail_pages(answers), STEP_ABOUT]
     return [*route, STEP_HEALTH, *([STEP_DETAILS] if _detail_groups(answers) else []), STEP_ABOUT]
@@ -206,10 +211,11 @@ def _group_descriptor(group: Group) -> dict[str, Any]:
         "key": group.key,
         "title": group.title,
         "question": group.question,
-        # Старый код неизвестной дозы принимается и печатается, но новый
-        # экран использует текстовую подсказку вместо отдельного выбора.
+        # Старый код неизвестной дозы принимается и печатается,
+        # но не предлагается как быстрый ответ.
         "options": [] if group.key == "medications.dose" else [
-            {"value": o.value, "label": o.label} for o in group.options],
+            {"value": o.value, "label": o.label} for o in group.options
+            if o.value != "unknown" and not is_uncertain_choice(o.label)],
         "multiple": group.multiple,
         "required": group.selection_required,
         "text": text,
@@ -222,7 +228,7 @@ def input_metadata(key: str) -> dict[str, Any]:
     kind = {
         "about.birth_date": "date", "about.visit_year": "year",
         "heart_attack": "year", "hepatitis": "year", "pressure": "pressure",
-        "smoking": "duration", "pregnancy": "duration",
+        "pregnancy": "duration",
     }.get(key, "text")
     quick = {
         "about.visit_year": [str(datetime.now(timezone.utc).year), "Не помню"],
@@ -232,6 +238,7 @@ def input_metadata(key: str) -> dict[str, Any]:
         "pressure": ["Не знаю"], "smoking": ["Не помню точно"],
         "medications.dose": ["Дозу не помню"],
     }.get(key, [])
+    quick = [label for label in quick if not is_uncertain_choice(label)]
     return {"input_kind": kind, "input_mode": "numeric" if kind in {"date", "year", "pressure", "duration"} else "text",
             "quick_choices": quick, "optional_reveal": key == "about.more", "max_length": DEFAULT_MAX_TEXT_LEN}
 
@@ -294,7 +301,8 @@ def _parse_group(
     unique = list(dict.fromkeys(selected))
     if not group.multiple and len(unique) > 1:
         raise DentalAnswerError(f"Only one value allowed for {group.key}")
-    if group.selection_required and not unique and not (allow_free_text and text):
+    text_can_replace_selection = allow_free_text and group.key != ALLERGY_REACTION
+    if group.selection_required and not unique and not (text_can_replace_selection and text):
         raise DentalAnswerError(f"Choose at least one value for {group.key}")
     if text and group.text_placeholder is None and not allow_free_text:
         raise DentalAnswerError(f"Text is not allowed for {group.key}")
@@ -316,6 +324,8 @@ def _apply_groups(
     max_len: int,
 ) -> DentalAnswers:
     groups = _groups_for(step, answers)
+    if answers.form_mode and step == STEP_ABOUT and "about.more" not in texts and "about.more" not in selections:
+        groups = tuple(group for group in groups if group.key != "about.more")
     allowed_keys = {g.key for g in groups}
     foreign = (set(selections) | set(texts)) - allowed_keys
     if foreign:
@@ -323,11 +333,17 @@ def _apply_groups(
 
     parsed: dict[str, GroupAnswer] = {}
     for group in groups:
+        text = _clean_text(texts.get(group.key), max_len)
+        before = answers.groups.get(group.key)
+        if answers.form_mode and group.options and group.key not in texts and before and before.text and OTHER not in before.selected and selections.get(group.key, []) == before.selected:
+            # Скрытое старое пояснение не стирается при возврате и отправке
+            # того же выбора новой формой без поля для свободного уточнения.
+            text = before.text
         answer = _parse_group(
             group,
             selections.get(group.key, []),
-            _clean_text(texts.get(group.key), max_len),
-            allow_free_text=group.key in answers.free_text_groups,
+            text,
+            allow_free_text=answers.form_mode or group.key in answers.free_text_groups,
         )
         if answer.selected or answer.text:
             parsed[group.key] = answer
@@ -338,6 +354,7 @@ def _apply_groups(
         merged = {key: value for key, value in merged.items() if not key.startswith("pain.")}
     changed = merged != answers.groups
     return answers.model_copy(update={"groups": merged,
+        "free_text_groups": list(dict.fromkeys([*answers.free_text_groups, *(g.key for g in groups)])) if answers.form_mode else answers.free_text_groups,
         "ai": [] if changed else answers.ai,
         "clarification_checked": False if changed else answers.clarification_checked})
 
@@ -386,7 +403,7 @@ def _next_step(step: str, answers: DentalAnswers) -> str:
         route = dental_route(answers)
         return route[route.index(step) + 1] if route.index(step) + 1 < len(route) else STEP_REVIEW
     if step == STEP_REASON:
-        return STEP_PAIN if has_pain(answers) else STEP_HEALTH
+        return STEP_HEALTH
     if step == STEP_PAIN:
         return STEP_HEALTH
     if step == STEP_HEALTH:

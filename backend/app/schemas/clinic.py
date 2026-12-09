@@ -7,10 +7,16 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 AccessType = Literal["trial", "paid"]
 AccessStatusCode = Literal["trial", "paid", "expired"]
 QuestionnaireKind = Literal["general", "dental", "mixed"]
+DentalForm = Literal["standard", "sp12"]
 
 _KIND_DESCRIPTION = (
     "general — общая анкета по ссылке и QR врача; dental — стоматологическая, "
     "только по персональным ссылкам регистратуры; mixed — оба направления."
+)
+_DENTAL_FORM_DESCRIPTION = (
+    "standard — текущая стоматологическая анкета (по умолчанию); sp12 — "
+    "официальный вкладыш 043/у (СП № 12). Меняет вопросы новых персональных "
+    "ссылок; уже созданные ссылки и заполненные анкеты сохраняют свою анкету."
 )
 
 
@@ -31,6 +37,10 @@ class ClinicCreate(BaseModel):
     questionnaire_kind: QuestionnaireKind = Field(
         default="general",
         description=_KIND_DESCRIPTION,
+    )
+    dental_form: DentalForm = Field(
+        default="standard",
+        description=_DENTAL_FORM_DESCRIPTION,
     )
 
 
@@ -58,6 +68,10 @@ class ClinicPatch(BaseModel):
         default=None,
         description=_KIND_DESCRIPTION + " Начатые анкеты дозаполняются по прежним правилам.",
     )
+    dental_form: Optional[DentalForm] = Field(
+        default=None,
+        description=_DENTAL_FORM_DESCRIPTION,
+    )
 
 
 class ClinicRead(BaseModel):
@@ -72,6 +86,7 @@ class ClinicRead(BaseModel):
     access_until: date
     access_type: AccessType
     questionnaire_kind: QuestionnaireKind = Field(description=_KIND_DESCRIPTION)
+    dental_form: DentalForm = Field(description=_DENTAL_FORM_DESCRIPTION)
     public_slug: str = Field(description="Slug публичной ссылки клиники (/public/links/{slug}).")
     access_status_code: AccessStatusCode = Field(
         description="Вычисляемый статус: trial | paid | expired.",

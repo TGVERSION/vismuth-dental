@@ -35,20 +35,19 @@ export const formatDateTime = (iso: string, timeZone?: string): string => {
 };
 
 /**
- * Строка под ФИО: когда пациент заполнил анкету или до какого времени
- * работает ссылка. Анкета не привязана к дате приёма — регистратура ищет
- * её по ФИО.
+ * Строка под ФИО: только дата заполнения; до завершения строки нет.
  */
 export const registryWhenLine = (
   item: RegistryQuestionnaireItem,
-  now: Date = new Date(),
   timeZone?: string,
 ): string => {
-  if (item.completed_at)
-    return `Заполнена ${formatDateTime(item.completed_at, timeZone)}`;
-  if (!item.invite_expires_at) return '';
-  if (new Date(item.invite_expires_at) <= now) return 'Ссылка устарела';
-  return `Ссылка действует до ${formatDateTime(item.invite_expires_at, timeZone)}`;
+  if (!item.completed_at) return '';
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone,
+  }).format(new Date(item.completed_at));
 };
 
 // ---------------------------------------------------------------------------
@@ -137,10 +136,20 @@ export const EMPTY_NEW_LINK: NewLinkForm = Object.freeze({
 
 export type NewLinkErrors = Partial<Record<keyof NewLinkForm, string>>;
 
-export const validateNewLink = (form: NewLinkForm): NewLinkErrors => {
+export interface NewLinkOptions {
+  /** Вариант `sp12`: дата рождения обязательна — она в шапке бланка 043/у. */
+  requireBirthDate?: boolean;
+}
+
+export const validateNewLink = (
+  form: NewLinkForm,
+  options: NewLinkOptions = {},
+): NewLinkErrors => {
   const errors: NewLinkErrors = {};
   if (!form.lastName.trim()) errors.lastName = 'Укажите фамилию';
   if (!form.firstName.trim()) errors.firstName = 'Укажите имя';
+  if (options.requireBirthDate && !form.birthDate)
+    errors.birthDate = 'Укажите дату рождения';
   return errors;
 };
 

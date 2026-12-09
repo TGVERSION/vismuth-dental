@@ -18,7 +18,7 @@ from .dental.flow import DentalAnswers
 from .dental.summary import build_dental_summary
 from .gastro.summary import build_summary as build_gastro_summary
 from .ml_proxy import proxy_post_to_ml
-from .questionnaire_flow import load_answers, specialization_name
+from .questionnaire_flow import is_primary_gastro, load_answers, specialization_name
 from .gastro_chat_questions import append_gastro_chat_answers
 
 logger = logging.getLogger(__name__)
@@ -85,8 +85,18 @@ def schedule_processing(
 
 async def _rebuild_dental_summary(db: AsyncSession, questionnaire: Questionnaire) -> None:
     """Стоматологическая карточка собирается правилами: ML не нужен."""
-    answers = DentalAnswers.model_validate(questionnaire.dental_answers or {})
-    structured, gaps = build_dental_summary(answers)
+    if getattr(questionnaire, "dental_form", None) == "sp12":
+        from .dental_sp12.flow import Sp12Answers, sp12_patient
+        from .dental_sp12.summary import build_sp12_summary
+
+        answers = Sp12Answers.model_validate(questionnaire.dental_answers or {})
+        structured, gaps = build_sp12_summary(
+            answers,
+            sp12_patient(questionnaire, answers),
+        )
+    else:
+        answers = DentalAnswers.model_validate(questionnaire.dental_answers or {})
+        structured, gaps = build_dental_summary(answers)
     questionnaire.structured = structured
     questionnaire.gaps = gaps
     questionnaire.processing_status = "done"
@@ -155,13 +165,24 @@ async def run_questionnaire_processing(questionnaire_id: UUID) -> None:
                 await db.commit()
                 return
 
+            gastro_primary = is_primary_gastro(spec_name, questionnaire.visit_type)
             structured: dict[str, Any] = {
                 "complaints": str(response.get("complaints") or ""),
                 "medications": str(response.get("medications") or ""),
                 "allergy_anamnesis": str(response.get("allergy_anamnesis") or ""),
-                "life_anamnesis": extract_chronic_text(answers),
+                # Для гастро-первичного ответ на chronic уходит в отдельный
+                # раздел «Хронические заболевания», а не в «Анамнез жизни».
+                "life_anamnesis": "" if gastro_primary else extract_chronic_text(answers),
             }
             append_gastro_chat_answers(structured, answers)
+            if gastro_primary:
+                chronic_text = extract_chronic_text(answers)
+                if chronic_text:
+                    existing = str(structured.get("chronic_conditions") or "")
+                    addition = f"Другие хронические заболевания: {chronic_text}"
+                    structured["chronic_conditions"] = (
+                        f"{existing}\n\n{addition}" if existing else addition
+                    )
             questionnaire.structured = structured
             if "gaps" in response:
                 gaps_value = response["gaps"]

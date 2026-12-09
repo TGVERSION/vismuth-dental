@@ -12,6 +12,7 @@ import { sanitizeBrandColor } from '@/lib/branding';
 import { fieldFillClass } from '@/lib/field-fill';
 import {
   ACCESS_TYPE_OPTIONS,
+  DENTAL_FORM_OPTIONS,
   QUESTIONNAIRE_KIND_OPTIONS,
   canAddDoctor as checkCanAddDoctor,
   doctorsLimitOptions,
@@ -20,7 +21,7 @@ import {
   normalizePhone,
   type MemberRole,
 } from '@/lib/clinics';
-import type { ClinicAccessType, ClinicQuestionnaireKind } from '@/api';
+import type { ClinicAccessType, ClinicQuestionnaireKind, DentalForm } from '@/api';
 import { ClinicAdminsField } from './ClinicAdminsField';
 import { ClinicDateField } from './ClinicDateField';
 import { ClinicMembers } from './ClinicMembers';
@@ -159,6 +160,24 @@ export const ClinicCard = ({ clinicId }: ClinicCardProps) => {
             aria-label="Направления клиники"
           />
         </FieldRow>
+
+        {/* Вариант стоматологической анкеты: только у стоматологических
+            направлений. Меняется отдельным полем карточки, как направление. */}
+        {draft.questionnaire_kind !== 'general' && (
+          <FieldRow
+            label="Стоматологическая анкета"
+            error={errors.dental_form}
+            hint="Меняет вопросы для новых персональных ссылок. Уже созданные ссылки и заполненные анкеты сохраняют свою анкету"
+          >
+            <CustomDropdown<DentalForm>
+              options={DENTAL_FORM_OPTIONS}
+              value={draft.dental_form}
+              onChange={(value) => card.setAndCommit('dental_form', value)}
+              triggerClassName={fieldFillClass(draft.dental_form)}
+              aria-label="Стоматологическая анкета"
+            />
+          </FieldRow>
+        )}
 
         <FieldRow
           label="Лимит врачей"

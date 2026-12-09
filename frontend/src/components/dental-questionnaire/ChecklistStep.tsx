@@ -6,11 +6,8 @@ import {
   scopedChecklistValues,
 } from '@/lib/dental-questionnaire';
 import { useDentalDraft } from '@/hooks/useDentalDraft';
-import {
-  DentalAssistantMessage,
-  DentalButton,
-  DentalError,
-} from './DentalShell';
+import { DentalCheckbox } from './DentalCheckbox';
+import { DentalButton, DentalError } from './DentalShell';
 interface ChecklistStepProps {
   step: QuestionnaireStep;
   questionnaireId: string;
@@ -34,6 +31,7 @@ export const ChecklistStep = ({
   const { draft, setDraft, restored } = useDentalDraft(questionnaireId, step);
   const { checked, uncertain } = scopedChecklistValues(step, draft);
   const healthPage = step.dental?.page?.kind === 'health';
+  const comment = draft.texts.health ?? '';
   const toggle = (value: string, unknown: boolean) => {
     setDraft((current) => {
       const key = unknown ? 'health_unknown' : 'health';
@@ -53,26 +51,18 @@ export const ChecklistStep = ({
   };
   const body = (
     <>
-      <DentalAssistantMessage>
-        <h2 id="health-question" className="text-base leading-snug font-medium">
-          {step.title ?? 'Здоровье сейчас и раньше'}
-        </h2>
-        <p className="mt-2 text-[length:var(--ui-font-size-14)] leading-snug text-[var(--q-muted)]">
-          {step.text ??
-            (healthPage && step.dental?.page?.current !== 1
-              ? 'Отметьте подходящее. Без отметки — «Нет».'
-              : 'Отметьте, что есть сейчас или было раньше. Учитывайте сроки. Без отметки — «Нет».')}
-        </p>
-      </DentalAssistantMessage>
+      <h2 id="health-question" className="sr-only">
+        Состояния здоровья
+      </h2>
       <ul
         role="group"
         aria-labelledby="health-question"
-        className="flex flex-col overflow-hidden rounded-2xl bg-[var(--q-surface)]"
+        className="flex flex-col overflow-hidden rounded-2xl bg-white"
       >
         {items.map((item, index) => (
           <li
             key={item.value}
-            className="border-t border-[var(--q-bg)] first:border-t-0"
+            className="border-t border-[var(--ui-color-alabaster-500)] first:border-t-0"
           >
             {!healthPage &&
             item.section &&
@@ -81,28 +71,36 @@ export const ChecklistStep = ({
                 {item.section}
               </h3>
             ) : null}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1">
-              <label className="flex min-h-[var(--ui-size-btn-m)] min-w-0 cursor-pointer items-center gap-3 py-[var(--ui-space-10)]">
-                <input
-                  type="checkbox"
-                  checked={checked.includes(item.value)}
-                  onChange={() => toggle(item.value, false)}
-                  disabled={isSubmitting || !restored}
-                  className="h-[var(--ui-size-checkbox-m)] w-[var(--ui-size-checkbox-m)] shrink-0 accent-[var(--q-brand)]"
-                />
-                <span className="text-[length:var(--ui-font-size-15)] leading-snug">
-                  {item.label}
-                  {item.hint ? (
-                    <span className="block text-[length:var(--ui-font-size-13)] text-[var(--q-muted)]">
-                      {item.hint}
-                    </span>
-                  ) : null}
-                </span>
-              </label>
-            </div>
+            <DentalCheckbox
+              checked={checked.includes(item.value)}
+              onChange={() => toggle(item.value, false)}
+              disabled={isSubmitting || !restored}
+            >
+              <span className="text-base leading-snug">
+                {item.label}
+                {uncertain.includes(item.value) ? (
+                  <span className="block text-sm text-[var(--q-muted)]">
+                    Ранее указан неопределённый ответ
+                  </span>
+                ) : null}
+                {item.hint ? (
+                  <span className="block text-[length:var(--ui-font-size-13)] text-[var(--q-muted)]">
+                    {item.hint}
+                  </span>
+                ) : null}
+              </span>
+            </DentalCheckbox>
           </li>
         ))}
       </ul>
+      {comment ? (
+        <p
+          className="whitespace-pre-wrap text-base text-[var(--q-muted)]"
+          aria-label="Ранее сохранённое уточнение"
+        >
+          {comment}
+        </p>
+      ) : null}
     </>
   );
   return (
@@ -112,13 +110,18 @@ export const ChecklistStep = ({
         <>
           <DentalError message={error} />
           <DentalButton
-            isBusy={isSubmitting}
+            isBusy={isSubmitting || !restored}
             onClick={() => {
               if (!restored) return;
-              onSubmit(buildChecklistAnswer(step.step_key, checked, uncertain));
+              onSubmit({
+                ...buildChecklistAnswer(step.step_key, checked, uncertain),
+                ...(comment.trim()
+                  ? { none: false, texts: { health: comment.trim() } }
+                  : {}),
+              });
             }}
           >
-            {checked.length || uncertain.length
+            {checked.length || uncertain.length || comment.trim()
               ? 'Далее'
               : 'Ничего из этого нет'}
           </DentalButton>

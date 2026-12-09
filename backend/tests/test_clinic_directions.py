@@ -27,16 +27,19 @@ def test_clinic_settings_and_responses_accept_supported_directions(kind):
     clinic = ClinicRead(
         id=uuid4(), name="Тест", phone=None, email=None, logo_url=None,
         brand_color=None, doctors_limit=10, access_until=date(2030, 1, 1),
-        access_type="trial", questionnaire_kind=kind, public_slug="test-clinic",
+        access_type="trial", questionnaire_kind=kind, dental_form="standard",
+        public_slug="test-clinic",
         access_status_code="trial", access_status_label="Пробный период",
         created_at="2026-11-03T00:00:00Z", updated_at=None, deleted_at=None,
     )
     mine = MyClinicRead(
         clinic_id=clinic.id, clinic_name=clinic.name, clinic_public_slug=clinic.public_slug,
         clinic_public_url="https://example.test/q/test-clinic", questionnaire_kind=kind,
+        dental_form="standard",
         membership_id=uuid4(), is_clinic_admin=True, is_doctor=True,
     )
     assert clinic.questionnaire_kind == mine.questionnaire_kind == kind
+    assert clinic.dental_form == mine.dental_form == "standard"
 
 
 def test_unknown_direction_is_rejected():

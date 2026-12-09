@@ -11,6 +11,7 @@ import { ClinicAccessGate } from '@/components/clinic-join/ClinicAccessGate';
 import { useMyClinic } from '@/hooks/useMyClinic';
 import { nonClinicalStaff } from '@/lib/clinic-access';
 import { AppNav } from '@/components/AppNav';
+import { ManualLink } from '@/components/ManualLink';
 import { OwnClinicSettings } from '@/components/settings/clinics/OwnClinicSettings';
 
 function WorkingLayout({ children }: { children: React.ReactNode }) {
@@ -94,6 +95,7 @@ function WorkingLayout({ children }: { children: React.ReactNode }) {
               <AppNav />
             </div>
             <div className="header__actions">
+              <ManualLink />
               {!hideTools && (
                 <button
                   type="button"

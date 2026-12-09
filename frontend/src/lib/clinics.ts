@@ -9,6 +9,7 @@ import type {
   ClinicPatch,
   ClinicQuestionnaireKind,
   ClinicRead,
+  DentalForm,
 } from '@/api';
 import { formatDayMonth } from './calendar';
 import { sanitizeBrandColor, sanitizeImageUrl } from './branding';
@@ -88,12 +89,23 @@ export const QUESTIONNAIRE_KIND_OPTIONS: {
   { value: 'mixed', label: 'Многопрофильная и стоматология' },
 ];
 
+/**
+ * «Стоматологическая анкета»: наша или официальный вкладыш 043/у.
+ * Поле карточки видно только для стоматологических направлений.
+ */
+export const DENTAL_FORM_OPTIONS: { value: DentalForm; label: string }[] = [
+  { value: 'standard', label: 'Наша анкета' },
+  { value: 'sp12', label: 'Официальный вкладыш 043/у (СП № 12)' },
+];
+
 /** Значения полей карточки в том виде, в каком их редактирует пользователь. */
 export interface ClinicDraft {
   name: string;
   access_type: ClinicAccessType | '';
   /** Общая анкета по ссылке и QR врача или стоматологическая по ссылкам регистратуры. */
   questionnaire_kind: ClinicQuestionnaireKind;
+  /** Вариант стоматологической анкеты: наша (`standard`) или вкладыш 043/у (`sp12`). */
+  dental_form: DentalForm;
   /** `YYYY-MM-DD` или пусто. */
   access_until: string;
   doctors_limit: number;
@@ -109,6 +121,7 @@ export const EMPTY_CLINIC_DRAFT: ClinicDraft = {
   name: '',
   access_type: 'trial',
   questionnaire_kind: 'general',
+  dental_form: 'standard',
   access_until: '',
   doctors_limit: DOCTORS_LIMIT_DEFAULT,
   phone: '',
@@ -121,6 +134,8 @@ export const clinicToDraft = (clinic: ClinicRead): ClinicDraft => ({
   name: clinic.name,
   access_type: clinic.access_type,
   questionnaire_kind: clinic.questionnaire_kind,
+  // Старый backend поля не отдаёт: анкета по умолчанию — наша.
+  dental_form: clinic.dental_form ?? 'standard',
   access_until: clinic.access_until,
   doctors_limit: clinic.doctors_limit,
   phone: clinic.phone ? formatPhone(clinic.phone) : '',
@@ -175,6 +190,8 @@ export const validateClinicField = (
       return draft.access_type ? null : 'Выберите тип доступа';
     case 'questionnaire_kind':
       return null;
+    case 'dental_form':
+      return null;
     case 'access_until':
       return draft.access_until ? null : 'Выберите дату';
     case 'doctors_limit':
@@ -209,6 +226,8 @@ const toApiValue = (
       return draft.access_type || undefined;
     case 'questionnaire_kind':
       return draft.questionnaire_kind;
+    case 'dental_form':
+      return draft.dental_form;
     case 'access_until':
       return draft.access_until;
     case 'doctors_limit':
@@ -246,6 +265,7 @@ export const buildClinicCreate = (draft: ClinicDraft): ClinicCreate => {
     access_type: draft.access_type as ClinicAccessType,
     access_until: draft.access_until,
     questionnaire_kind: draft.questionnaire_kind,
+    dental_form: draft.dental_form,
   };
 
   for (const field of OPTIONAL_FIELDS) {

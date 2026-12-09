@@ -18,8 +18,12 @@ class StepDescriptor:
     choices: list[dict[str, str]] = field(default_factory=list)
     options: list[dict[str, Any]] = field(default_factory=list)
     groups: list[dict[str, Any]] = field(default_factory=list)
+    # Вариант sp12: описание полей шага и снимок варианта анкеты.
+    fields: list[dict[str, Any]] = field(default_factory=list)
+    dental_form: Optional[str] = None
     date_min: Optional[str] = None
     date_max: Optional[str] = None
+    max_length: Optional[int] = None
     appointment_date: Optional[str] = None
     appointment_time: Optional[str] = None
     code: Optional[str] = None

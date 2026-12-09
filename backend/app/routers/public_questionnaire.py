@@ -27,6 +27,7 @@ from ..services.clinic_members import load_specializations_map
 from ..services.questionnaire_flow import (
     apply_answer,
     build_step_descriptor,
+    is_known_chat_step,
     list_active_doctors,
     resolve_initial_step,
     next_unanswered_general_step,
@@ -82,8 +83,11 @@ def _step_response(descriptor) -> StepDescriptorResponse:
         choices=descriptor.choices,
         options=descriptor.options,
         groups=descriptor.groups,
+        fields=descriptor.fields,
+        dental_form=descriptor.dental_form,
         date_min=descriptor.date_min,
         date_max=descriptor.date_max,
+        max_length=descriptor.max_length,
         appointment_date=descriptor.appointment_date,
         appointment_time=descriptor.appointment_time,
         code=descriptor.code,
@@ -446,6 +450,15 @@ async def get_step(
         questionnaire_id,
         x_questionnaire_token,
     )
+    if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+            and questionnaire.current_step == "choose_doctor"):
+        await db.refresh(questionnaire, with_for_update=True)
+        if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+                and questionnaire.current_step == "choose_doctor"):
+            questionnaire.current_step = await resolve_initial_step(
+                db, questionnaire, doctor_preselected=False,
+            )
+            await db.commit()
     # Existing sessions waiting on the removed selector resume as primary visits.
     # Recheck after a row lock, so a concurrently accepted answer is never reset.
     if questionnaire.kind == "general" and questionnaire.current_step == "visit_type":
@@ -467,6 +480,15 @@ async def get_step(
                 if candidate != questionnaire.current_step:
                     questionnaire.current_step = candidate
                     await db.commit()
+    # Откат релиза: сессия могла остаться на шаге, которого этот код не знает.
+    # Переводим на реквизиты приёма, сохранённые ответы не теряются.
+    if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+            and not is_known_chat_step(questionnaire.current_step)):
+        await db.refresh(questionnaire, with_for_update=True)
+        if (questionnaire.kind == "general" and questionnaire.status == "in_progress"
+                and not is_known_chat_step(questionnaire.current_step)):
+            questionnaire.current_step = "patient_info"
+            await db.commit()
     descriptor = await build_step_descriptor(db, questionnaire)
     return _step_response(descriptor)
 
@@ -514,6 +536,7 @@ async def post_answer(
         none_answer=payload.none,
         selections=payload.selections,
         texts=payload.texts,
+        fields=payload.fields,
         revision=payload.revision,
     )
     if should_process:
@@ -561,6 +584,7 @@ async def get_invite(
         button_color=getattr(clinic, "button_color", None),
         patient_first_name=questionnaire.patient_first_name,
         patient_middle_name=questionnaire.patient_middle_name,
+        dental_form=questionnaire.dental_form or "standard",
         blocked=block_code is not None,
         block_code=block_code,
         block_message=block_message,

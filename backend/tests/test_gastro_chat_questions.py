@@ -26,7 +26,7 @@ def test_three_answers_are_saved_in_order_and_return_to_patient_details(monkeypa
     saved=AsyncMock();monkeypatch.setattr(flow,'add_answer',saved)
     q=Questionnaire(id=uuid4(),kind='general',status='in_progress',current_step='stool_changes',visit_type='primary',ai_unavailable=False)
     db=AsyncMock()
-    for key,next_key,text in [('stool_changes','weight_changes','Стул стал жидким неделю назад'),('weight_changes','family_history','Потерял 4 кг за два месяца'),('family_history','patient_info','У отца был рак кишечника')]:
+    for key,next_key,text in [('stool_changes','stool_impurities','Стул стал жидким неделю назад'),('stool_impurities','weight_changes','Иногда замечаю слизь'),('weight_changes','family_history','Потерял 4 кг за два месяца'),('family_history','patient_info','У отца был рак кишечника')]:
         descriptor,_,_=asyncio.run(flow.apply_answer(db,q,step_key=key,value=text))
         assert descriptor.step_key==next_key
         assert saved.await_args.kwargs['answer_text']==text
@@ -59,8 +59,8 @@ def test_answers_reach_doctor_sections_verbatim_and_old_records_are_unchanged():
     append_gastro_chat_answers(structured,answers)
     assert 'Жидкий стул 3 раза в день' in structured['complaints']
     assert 'Изменение веса: Не знаю' in structured['complaints']
-    assert 'У матери язвенный колит' in structured['life_anamnesis']
-    assert structured['life_anamnesis'].startswith(old['life_anamnesis'])
+    assert 'У матери язвенный колит' in structured['family_anamnesis']
+    assert structured['life_anamnesis'] == old['life_anamnesis']
 
 
 
@@ -80,4 +80,4 @@ def test_processing_includes_the_new_answers_in_the_doctor_card(monkeypatch):
     asyncio.run(process.run_questionnaire_processing(q.id))
     assert q.processing_status=='done'
     assert 'Стул стал реже' in q.structured['complaints'] and 'Потеря 3 кг' in q.structured['complaints']
-    assert 'У сестры целиакия' in q.structured['life_anamnesis']
+    assert 'У сестры целиакия' in q.structured['family_anamnesis']

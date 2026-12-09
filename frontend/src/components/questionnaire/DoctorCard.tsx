@@ -34,27 +34,37 @@ export const DoctorCard = ({
       onClick={() => onSelect(doctor)}
       disabled={disabled}
       aria-busy={isPending || undefined}
-      className="flex w-full items-center gap-3 rounded-2xl bg-[var(--q-surface)] p-3 text-left disabled:opacity-60"
+      className="flex min-h-[116px] w-full items-stretch overflow-hidden rounded-2xl bg-[var(--q-surface)] p-0 text-left disabled:opacity-60 sm:min-h-[135px]"
     >
-      <SafeImage
-        src={doctor.photo_url}
-        alt=""
-        width={56}
-        height={56}
-        className="h-14 w-14 shrink-0 rounded-xl object-cover"
-        fallback={
-          <span
-            aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--q-brand)] text-base font-medium text-[var(--q-brand-contrast)]"
-          >
-            {initials(fullName)}
-          </span>
-        }
-      />
+      {/*
+        Фото вплотную к левому, верхнему и нижнему краю карточки.
+        Пропорция колонки — как у карточек ЕМЦ (≈1:1,2), а не «высокий
+        прямоугольник»: снимок любого формата заполняет колонку, лишнее
+        обрезается снизу (object-top), голова остаётся в кадре.
+      */}
+      <span className="relative block w-24 shrink-0 self-stretch sm:w-28">
+        <SafeImage
+          src={doctor.photo_url}
+          alt=""
+          width={200}
+          height={300}
+          className="absolute inset-0 h-full w-full object-cover object-top"
+          fallback={
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 flex items-center justify-center bg-[var(--q-brand)] text-2xl font-medium text-[var(--q-brand-contrast)] sm:text-3xl"
+            >
+              {initials(fullName)}
+            </span>
+          }
+        />
+      </span>
 
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium">{fullName}</span>
-        <span className="mt-1 block text-sm text-[var(--q-accent)]">
+      <span className="flex min-w-0 flex-1 flex-col justify-center py-4 pr-4 pl-4">
+        <span className="block text-base leading-snug font-medium sm:text-lg">
+          {fullName}
+        </span>
+        <span className="mt-1 block text-sm text-[var(--q-accent)] sm:text-base">
           {doctorSpecializationNames(doctor).join(', ')}
         </span>
       </span>
@@ -62,7 +72,7 @@ export const DoctorCard = ({
       {isPending ? (
         <span
           aria-hidden="true"
-          className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent"
+          className="mr-4 h-5 w-5 shrink-0 self-center animate-spin rounded-full border-2 border-[var(--q-accent)] border-t-transparent"
         />
       ) : null}
     </button>

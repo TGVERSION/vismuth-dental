@@ -9,7 +9,9 @@ import { useAuthStore } from '@/store/authStore';
 import { PASSWORD_MIN_LENGTH } from '@/lib/clinics';
 import { CustomDropdown } from '@/components/CustomDropdown';
 import { Checkbox } from '@/components/Checkbox';
+import { ManualLink } from '@/components/ManualLink';
 const input = 'vismuth-input mt-1 w-full';
+const registrationSpecializationCodes = new Set(['gastroenterologist', 'dentist']);
 export function ClinicJoinForm({ token }: { token: string }) {
   const router = useRouter();
   const auth = useAuthStore();
@@ -36,9 +38,16 @@ export function ClinicJoinForm({ token }: { token: string }) {
       .preview(token)
       .then((p) => {
         if (current) {
-          setPreview(p);
+          setPreview({
+            ...p,
+            specializations: p.specializations.filter((specialization) =>
+              specialization.code !== null &&
+              registrationSpecializationCodes.has(specialization.code),
+            ),
+          });
           setError('');
           setRole(p.roles[0]?.value ?? 'operator');
+          setSpecializations([]);
         }
       })
       .catch(() => {
@@ -144,7 +153,10 @@ export function ClinicJoinForm({ token }: { token: string }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--ui-color-slate-100)] p-4">
       <section className="w-full max-w-lg space-y-6 rounded-2xl bg-white p-8">
-        <h1 className="text-2xl font-medium">Подключение к клинике</h1>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-medium">Подключение к клинике</h1>
+          <ManualLink />
+        </header>
         {preview ? (
           <>
             <p className="text-xl text-[var(--ui-color-blue-600)]">

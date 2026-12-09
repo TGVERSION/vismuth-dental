@@ -64,8 +64,14 @@ export const useDentalQuestionnaire = (invite: PublicInvite, token: string) => {
   const submittingRef = useRef(false);
   useEffect(() => {
     if (step?.completed || step?.step_type === 'done')
-      clearDentalDraft(browserStorage('session'), id);
-  }, [step, id]);
+      clearDentalDraft(
+        browserStorage('session'),
+        id,
+        // Вариант — снимок в ссылке: на последнем шаге `dental_form` может
+        // не прийти, но черновик всё равно нужно убрать.
+        step.dental_form ?? invite.dental_form ?? 'standard',
+      );
+  }, [step, id, invite.dental_form]);
 
   /** Заглушка для ошибки, если она есть. */
   const blockFor = useCallback((caught: unknown): boolean => {

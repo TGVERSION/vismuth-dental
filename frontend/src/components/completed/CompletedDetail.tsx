@@ -5,6 +5,7 @@ import type { CompletedDetail as Detail } from '@/api/completed-api';
 import { mainApi, type RegistryQuestionnaireDetail } from '@/api';
 import { DentalCardBody } from '@/components/registry/DentalCardBody';
 import { AnketaPrintSheet } from '@/components/registry/AnketaPrintSheet';
+import { Sp12PrintSheet } from '@/components/registry/Sp12PrintSheet';
 import { printSheet } from '@/lib/registry-print';
 import {
   buildSections,
@@ -159,7 +160,13 @@ export function CompletedDetail({
           ))}
         </dl>
       </details>
-      {printing && sheet && <AnketaPrintSheet sheet={sheet} />}
+      {printing &&
+        sheet &&
+        (sheet.kind === 'sp12' ? (
+          <Sp12PrintSheet sheet={sheet} />
+        ) : (
+          <AnketaPrintSheet sheet={sheet} />
+        ))}
     </article>
   );
 }

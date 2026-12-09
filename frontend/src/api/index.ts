@@ -720,8 +720,20 @@ export interface QuestionnaireStep {
   groups?: unknown[];
   /** Дескриптор отдельного первичного гастросценария; проверяется перед рендером. */
   gastro?: unknown;
+  /**
+   * Вариант стоматологической анкеты шага: `sp12` при официальном вкладыше.
+   * Нет поля (старые анкеты) — `standard`.
+   */
+  dental_form?: DentalForm;
+  /**
+   * Вариант `sp12`, `step_type=sp12_form`: поля шага по контракту §5.
+   * Сужаются и проверяются в `lib/sp12-questionnaire.ts`.
+   */
+  fields?: Sp12Field[];
   /** Стоматология: серверная ревизия, сохранённые ответы и разрешённые исправления. */
   dental?: {
+    /** `sp12` — вариант вкладыша; нет поля — `standard`. */
+    form?: DentalForm;
     revision: number;
     question_key?: string;
     question?: unknown;
@@ -729,16 +741,32 @@ export interface QuestionnaireStep {
     conversation_progress?: { current: number; total: number; label: string };
     answers: {
       flow_version?: number;
+      /** Вариант `standard`: строки здоровья и уточнения (у `sp12` — `fields`). */
       health_answered?: string[];
-      health: string[] | null;
-      health_unknown: string[];
-      groups: Record<string, { selected: string[]; text: string }>;
+      health?: string[] | null;
+      health_unknown?: string[];
+      health_comments?: Record<string, string>;
+      groups?: Record<string, { selected: string[]; text: string }>;
+      /** sp12: плоская карта ответов по ключам полей. */
+      fields?: Record<string, string | string[]>;
+      /** sp12: ключи пройденных шагов. */
+      completed_steps?: string[];
       ai?: {
         question: string;
         answer: string;
         choices?: string[];
         skipped?: boolean;
       }[];
+    };
+    /** sp12: шаги, которые пациент уже прошёл (для «Назад»). */
+    completed_steps?: string[];
+    /** sp12: пациент из ссылки; ФИО не редактируется. */
+    patient?: {
+      last_name: string;
+      first_name: string;
+      middle_name: string | null;
+      /** `YYYY-MM-DD`; может отсутствовать у старой ссылки. */
+      birth_date: string | null;
     };
     editable_steps?: string[];
     progress?: { current: number; total: number; label: string };
@@ -756,6 +784,8 @@ export interface QuestionnaireStep {
   /** YYYY-MM-DD по часам сервера. */
   date_min: string | null;
   date_max: string | null;
+  /** Лимит длины текстового ответа на шаге; null — общий предел. */
+  max_length?: number | null;
   /** Данные приёма, уже заданные сотрудником в ссылке; пациент их не меняет. */
   appointment_date?: string | null;
   appointment_time?: string | null;
@@ -807,6 +837,8 @@ export interface QuestionnaireStepAnswer {
   selections?: Record<string, string[]>;
   /** Стоматологическая анкета: свой текст по ключу группы. */
   texts?: Record<string, string>;
+  /** Вариант `sp12`: ответы полей шага плоской картой (контракт §5, §7). */
+  fields?: Record<string, string | string[]>;
   /** Пропустить вопрос — только у уточнения нейросети в стоматологической анкете. */
   skip?: boolean;
 }
@@ -830,6 +862,11 @@ export interface PublicInvite {
   block_code: string | null;
   block_message: string | null;
   step: QuestionnaireStep | null;
+  /**
+   * Вариант анкеты, снимок в самой анкете. Старые ссылки без поля — `standard`.
+   * Публичный фронт настройки клиники не читает: вариант приходит здесь и в шаге.
+   */
+  dental_form: DentalForm;
 }
 
 // ---------------------------------------------------------------------------
@@ -880,6 +917,11 @@ export interface DoctorQuestionnaireStructured {
   medications?: string | null;
   allergy_anamnesis?: string | null;
   life_anamnesis?: string | null;
+  /** Релиз 1 гастроанкеты: отдельные разделы вместо одной простыни. */
+  chronic_conditions?: string | null;
+  surgical_anamnesis?: string | null;
+  family_anamnesis?: string | null;
+  pregnancy?: string | null;
   /** Гастроанкета: исходная история и только подтверждённые элементы хронологии. */
   history?: unknown;
   safety?: string | null;
@@ -900,6 +942,10 @@ export interface DoctorQuestionnaireStructured {
   clarifications?: DentalClarification[];
   /** Бланк «Анкета о здоровье» с ответами — лист для подписи пациента. */
   paper_form?: DentalPaperForm;
+  /** Вариант sp12: разделы анкеты для карточки врача (нет у `standard`). */
+  sp12?: Sp12Structured;
+  /** Вариант sp12: данные печатного бланка; лист рендерит frontend-print. */
+  sp12_paper_form?: Sp12PaperForm;
 }
 
 export interface DentalClarification {
@@ -945,6 +991,136 @@ export interface DentalHealthRow {
   detail: string;
 }
 
+// ---------------------------------------------------------------------------
+// Вариант `sp12` — вкладыш в ф. № 043/у (СП № 12).
+// Контракт: docs/superpowers/specs/2026-12-09-dental-form-sp12-contract.md (§5, §9, §10).
+
+/** Поле шага `step_type=sp12_form`: сервер присылает его в `QuestionnaireStep.fields`. */
+export interface Sp12Field {
+  key: string;
+  kind: 'single' | 'multi' | 'text' | 'number' | 'date';
+  label: string;
+  hint?: string | null;
+  required: boolean;
+  /** Только у `single` и `multi`. */
+  options?: Sp12Option[];
+  /** Только у `text`. */
+  text?: Sp12FieldText | null;
+  /** Только у `number`. */
+  numeric?: Sp12FieldNumeric | null;
+  /** Показывать поле, только когда ответ на `key` входит в `in`. */
+  visible_if?: { key: string; in: string[] } | null;
+}
+
+export interface Sp12FieldText {
+  placeholder?: string | null;
+  multiline?: boolean;
+  max_length?: number | null;
+}
+
+export interface Sp12FieldNumeric {
+  min?: number | null;
+  max?: number | null;
+  unit?: string | null;
+  decimals?: boolean;
+}
+
+export interface Sp12Option {
+  value: string;
+  label: string;
+  /** «Ничего из этого нет»: выбор снимает остальные, обычный выбор — его. */
+  exclusive?: boolean;
+  /** Вложенное уточнение: видно только при выбранной опции, пишет в свой ключ. */
+  detail?: Sp12Detail | null;
+}
+
+export interface Sp12Detail {
+  kind: 'text' | 'single' | 'multi';
+  key: string;
+  label?: string | null;
+  placeholder?: string | null;
+  options?: { value: string; label: string }[];
+}
+
+/** Раздел `structured.sp12` — карточка врача для варианта sp12. */
+export interface Sp12StructuredRow {
+  label: string;
+  value: string;
+}
+
+export interface Sp12StructuredSection {
+  id: string;
+  title: string;
+  rows: Sp12StructuredRow[];
+}
+
+export interface Sp12Structured {
+  sections: Sp12StructuredSection[];
+}
+
+/**
+ * `structured.sp12_paper_form` — данные печатного бланка. Все подписи и
+ * формулировки приходят с сервера: frontend только расставляет их по макету
+ * файла (печать — зона frontend-print).
+ */
+export interface Sp12PaperForm {
+  variant: 'sp12';
+  header: {
+    clinic: string;
+    title: string;
+    subtitle: string;
+  };
+  patient: {
+    last_name: string;
+    first_name: string;
+    middle_name: string | null;
+    /** `YYYY-MM-DD`; для печати форматируется. */
+    birth_date: string;
+    filled_by: 'patient' | 'representative';
+    representative_kind: 'child_under_15' | 'incapacitated' | null;
+    representative_name: string;
+    representative_relation: string;
+    child_weight: string;
+    /** `YYYY-MM-DD`. */
+    child_weight_date: string;
+  };
+  blocks: {
+    exam_year: { text: string; answer: 'no' | 'yes'; detail: string };
+    allergy: {
+      answer: 'no' | 'yes' | 'unknown';
+      sources: { value: string; text: string; selected: boolean; detail: string }[];
+      reactions: { value: string; text: string; selected: boolean }[];
+    };
+    dental_history: {
+      text: string;
+      answer: 'none' | 'no_complications' | 'complications';
+      detail: string;
+    };
+    lifestyle: {
+      rows: {
+        value: 'smoking' | 'alcohol' | 'drugs';
+        text: string;
+        answer: 'no' | 'yes' | 'refuse';
+      }[];
+    };
+    women: { pregnancy: 'no' | 'yes' | 'unknown'; weeks: string; breastfeeding: 'no' | 'yes' };
+    medications: {
+      takes: 'no' | 'yes';
+      items: { value: string; text: string; selected: boolean }[];
+      other: { value: string; text: string; selected: boolean; detail: string }[];
+      dose: string;
+    };
+    heart: { items: { value: string; text: string; selected: boolean; detail: string }[] };
+    blood: { items: { value: string; text: string; selected: boolean; detail: string }[] };
+    other: {
+      breathing: { value: string; text: string; selected: boolean; detail: string }[];
+      diseases: { value: string; text: string; selected: boolean }[];
+      other_text: string;
+    };
+    consent: { text: string; date: string };
+  };
+}
+
 export interface DoctorQuestionnaireAnswer {
   seq: number;
   step_key: string;
@@ -986,6 +1162,13 @@ export type ClinicAccessType = 'trial' | 'paid';
 /** `dental` — стоматологическая анкета по персональным ссылкам регистратуры. */
 export type ClinicQuestionnaireKind = 'general' | 'dental' | 'mixed';
 
+/**
+ * Вариант стоматологической анкеты: наша (`standard`) или официальный вкладыш
+ * в ф. № 043/у (СП № 12, `sp12`). Аудит варианта в анкете — снимок в момент
+ * создания персональной ссылки: старые анкеты без поля трактуются как `standard`.
+ */
+export type DentalForm = 'standard' | 'sp12';
+
 /** Статус доступа, который backend вычисляет по типу и дате. */
 export type ClinicAccessStatus = 'trial' | 'paid' | 'expired';
 
@@ -1002,6 +1185,8 @@ export interface ClinicRead {
   access_until: string;
   access_type: ClinicAccessType;
   questionnaire_kind: ClinicQuestionnaireKind;
+  /** Вариант стоматологической анкеты; настройка меняется только супер-админом. */
+  dental_form: DentalForm;
   public_slug: string;
   access_status_code: ClinicAccessStatus;
   access_status_label: string;
@@ -1021,6 +1206,8 @@ export interface ClinicCreate {
   access_until: string;
   access_type: ClinicAccessType;
   questionnaire_kind?: ClinicQuestionnaireKind;
+  /** Вариант стоматологической анкеты; default на backend — `standard`. */
+  dental_form?: DentalForm;
 }
 
 export type ClinicPatch = Partial<ClinicCreate>;
@@ -1045,6 +1232,11 @@ export interface MyClinicRead {
   clinic_public_url: string;
   /** `dental` — анкета по персональным ссылкам регистратуры. */
   questionnaire_kind: ClinicQuestionnaireKind;
+  /**
+   * Вариант стоматологической анкеты клиники. Регистратура по нему делает
+   * дату рождения обязательной при `sp12` (backend всё равно проверяет).
+   */
+  dental_form: DentalForm;
   membership_id: string;
   is_clinic_admin: boolean;
   is_doctor: boolean;
@@ -1101,6 +1293,8 @@ export interface RegistryQuestionnaireCreate {
 export interface RegistryQuestionnaireQuery {
   status?: RegistryStatus;
   name?: string;
+  completed_on?: string;
+  utc_offset_minutes?: number;
 }
 
 export type ClinicMemberStatus = 'invited' | 'active' | 'deactivated';

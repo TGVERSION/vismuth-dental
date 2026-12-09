@@ -73,6 +73,7 @@ def clinic_to_read_fields(clinic: Clinic, doctors_count: int = 0) -> dict:
         "access_until": clinic.access_until,
         "access_type": clinic.access_type,
         "questionnaire_kind": clinic.questionnaire_kind,
+        "dental_form": getattr(clinic, "dental_form", "standard") or "standard",
         "public_slug": clinic.public_slug,
         "access_status_code": status_code,
         "access_status_label": status_label,

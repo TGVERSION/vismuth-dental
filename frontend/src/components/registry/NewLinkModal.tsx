@@ -45,6 +45,11 @@ interface NewLinkModalProps {
   onClose: () => void;
   /** Ссылка создана: обновить список и открыть анкету. */
   onCreated: (created: RegistryQuestionnaireCreated) => void;
+  /**
+   * Вариант `sp12`: дата рождения обязательна — по ней печатается шапка
+   * бланка 043/у, без неё backend ответит 400.
+   */
+  requireBirthDate?: boolean;
 }
 
 /**
@@ -57,6 +62,7 @@ export const NewLinkModal = ({
   clinicId,
   onClose,
   onCreated,
+  requireBirthDate = false,
 }: NewLinkModalProps) => {
   const [form, setForm] = useState<NewLinkForm>(EMPTY_NEW_LINK);
   const [errors, setErrors] = useState<NewLinkErrors>({});
@@ -75,7 +81,7 @@ export const NewLinkModal = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const found = validateNewLink(form);
+    const found = validateNewLink(form, { requireBirthDate });
     setErrors(found);
     if (Object.keys(found).length > 0 || savingRef.current) return;
 
@@ -101,8 +107,8 @@ export const NewLinkModal = ({
   if (created) {
     return (
       // Ссылка показывается один раз: случайный клик мимо окна или Esc не
-      // должны её терять — закрыть можно только кнопкой «Готово».
-      <ModalShell title="Ссылка готова" onClose={onClose} closeDisabled>
+      // должны её терять — закрыть можно крестиком или кнопкой «Готово».
+      <ModalShell title="Ссылка готова" onClose={onClose} dismissDisabled>
         <LinkQrCard item={inviteLinkItem(created)} />
         <div className="mt-[var(--ui-space-32)] flex flex-col gap-3">
           <button
@@ -165,7 +171,16 @@ export const NewLinkModal = ({
           />
         </FieldRow>
 
-        <FieldRow label="Дата рождения" htmlFor="nl-birth">
+        <FieldRow
+          label="Дата рождения"
+          htmlFor="nl-birth"
+          error={errors.birthDate}
+          hint={
+            requireBirthDate
+              ? 'Обязательна: нужна для бланка анкеты 043/у'
+              : undefined
+          }
+        >
           <input
             id="nl-birth"
             type="date"
@@ -173,6 +188,8 @@ export const NewLinkModal = ({
             value={form.birthDate ?? ''}
             onChange={set('birthDate')}
             max={new Date().toISOString().slice(0, 10)}
+            required={requireBirthDate}
+            aria-required={requireBirthDate}
           />
         </FieldRow>
 

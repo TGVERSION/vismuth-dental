@@ -2,10 +2,10 @@
 
 import { createPortal } from 'react-dom';
 import type { DentalPaperRow } from '@/api';
-import { FIRST_COLUMN_LAST_ROW, type PrintSheet } from '@/lib/registry-print';
+import { FIRST_COLUMN_LAST_ROW, type StandardSheet } from '@/lib/registry-print';
 
 interface AnketaPrintSheetProps {
-  sheet: PrintSheet;
+  sheet: StandardSheet;
 }
 
 /** Пустое место бланка, куда пишут от руки. */

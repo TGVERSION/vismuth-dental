@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClinicMemberRead, ClinicRead } from '@/api';
 import {
+  DENTAL_FORM_OPTIONS,
   EMPTY_CLINIC_DRAFT,
   QUESTIONNAIRE_KIND_OPTIONS,
   buildClinicCreate,
@@ -52,6 +53,7 @@ const clinic: ClinicRead = {
   access_until: '2026-10-05',
   access_type: 'trial',
   questionnaire_kind: 'general',
+  dental_form: 'standard',
   public_slug: 'angio',
   access_status_code: 'trial',
   access_status_label: 'Пробный период до 05.10.2026',
@@ -196,6 +198,7 @@ describe('создание и сохранение клиники', () => {
       access_type: 'trial',
       access_until: '2026-10-05',
       questionnaire_kind: 'general',
+      dental_form: 'standard',
       doctors_limit: 10,
       phone: '+79000000000',
     });
@@ -254,6 +257,44 @@ describe('создание и сохранение клиники', () => {
   it('невалидное значение не отправляется', () => {
     const draft = { ...clinicToDraft(clinic), logo_url: 'javascript:1' };
     expect(nextClinicSave(clinic, draft, 'logo_url').kind).toBe('invalid');
+  });
+});
+
+describe('вариант стоматологической анкеты', () => {
+  it('предлагает «Нашу анкету» и официальный вкладыш 043/у', () => {
+    expect(DENTAL_FORM_OPTIONS).toEqual([
+      { value: 'standard', label: 'Наша анкета' },
+      { value: 'sp12', label: 'Официальный вкладыш 043/у (СП № 12)' },
+    ]);
+  });
+
+  it('черновик по умолчанию — наша анкета', () => {
+    expect(EMPTY_CLINIC_DRAFT.dental_form).toBe('standard');
+    expect(clinicToDraft({ ...clinic, dental_form: 'sp12' }).dental_form).toBe(
+      'sp12',
+    );
+    // Старый backend поля не отдаёт — не ломаем карточку.
+    expect(
+      clinicToDraft({ ...clinic, dental_form: undefined as never }).dental_form,
+    ).toBe('standard');
+  });
+
+  it('сохраняется и при создании, и отдельным патчем (явный case)', () => {
+    const draft = { ...EMPTY_CLINIC_DRAFT, name: 'Тест',
+      access_until: '2027-01-01' };
+    expect(validateClinicField('dental_form', draft)).toBeNull();
+    expect(
+      buildClinicCreate({ ...draft, questionnaire_kind: 'dental', dental_form: 'sp12' })
+        .dental_form,
+    ).toBe('sp12');
+
+    const saved = { ...clinic, questionnaire_kind: 'dental' as const };
+    expect(
+      nextClinicSave(saved, { ...clinicToDraft(saved), dental_form: 'sp12' }, 'dental_form'),
+    ).toEqual({ kind: 'patch', data: { dental_form: 'sp12' } });
+    expect(
+      nextClinicSave(saved, clinicToDraft(saved), 'dental_form').kind,
+    ).toBe('skip');
   });
 });
 

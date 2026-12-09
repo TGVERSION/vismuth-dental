@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, get_args
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -20,17 +21,24 @@ from ..services.ml_proxy import proxy_post_to_ml
 from ..services.questionnaire_code import allocate_code
 from ..services.questionnaire_limits import ensure_clinic_subscription_active
 from .dental_questionnaire import apply_dental, build_dental_descriptor, open_invite
+from .dental_sp12.flow import (
+    Sp12AnswerError,
+    apply_sp12_answer,
+    build_sp12_descriptor,
+)
 from .questionnaire_step import StepDescriptor
-from .questionnaire_dedup import answered_fixed_topics, question_was_asked
+from .questionnaire_dedup import answered_fixed_topics, normalized_question, question_was_asked
 from .patient_link_context import merge_appointment
 from .questionnaire_answer_guard import (
     GUARDED_STEPS, MAX_CONSECUTIVE, MAX_TOTAL, classify_answer, guard_notice,
     rejected_before, rejection_counts, stopped_descriptor,
 )
-from .gastro_chat_questions import GASTRO_CHAT_QUESTIONS, gastro_choices
+from .gastro_chat_questions import GASTRO_CHAT_QUESTIONS, gastro_choices, needs_allergy_reaction
 from .gastro_questionnaire import apply_gastro, build_gastro_descriptor, submission_fingerprint
 
 _APPOINTMENT_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+logger = logging.getLogger(__name__)
 
 StepKey = Literal[
     "choose_doctor",
@@ -38,14 +46,24 @@ StepKey = Literal[
     "visit_type",
     "complaint",
     "ai_clarify",
+    "pressure",
+    "pressure_meds",
+    "diabetes",
+    "diabetes_details",
+    "thyroid",
+    "thyroid_details",
+    "surgery_trauma",
+    "pregnancy_now",
     "medications",
     "chronic",
     "allergy",
+    "allergy_reaction",
     "stool_changes",
     "stool_frequency",
     "stool_form",
     "stool_recent_changes",
     "stool_change_onset",
+    "stool_impurities",
     "weight_changes",
     "family_history",
     "repeat_change",
@@ -55,8 +73,30 @@ StepKey = Literal[
     "code",
 ]
 
+# Все известные шаги общего чата: используется для fallback после отката
+# релиза, когда в сессии остался шаг, которого код не знает.
+KNOWN_CHAT_STEPS: frozenset[str] = frozenset(get_args(StepKey)) | {"guard_stopped"}
+
+
+def is_known_chat_step(step: str) -> bool:
+    return step in KNOWN_CHAT_STEPS
+
 GASTRO_FIXED_TEXTS: dict[str, str] = {
-    "medications": "Какие лекарства вы принимаете сейчас?\n\nУкажите названия и дозировку в мг, мкг или г. Если её не помните — хотя бы сколько таблеток или капсул принимаете за один раз. Если знаете, добавьте, сколько раз в день. Можно написать, что дозировку не помните.",
+    "medications": (
+        "Перечислите, пожалуйста, остальные лекарственные препараты, витамины и БАД, "
+        "которые вы принимаете — по назначениям любых врачей.\n\n"
+        "Препараты от давления, диабета и щитовидной железы вы уже могли назвать выше — "
+        "их можно не повторять. Желательно с дозировками и как часто принимаете. "
+        "Например: омепразол 20 мг утром, магний 400 мг вечером.\n\n"
+        "Особенно важно указать обезболивающие (ибупрофен, диклофенак, аспирин), "
+        "разжижающие кровь (варфарин, ксарелто, эликвис), железо, висмут (Де-Нол), "
+        "средства от изжоги, гормональные. Если названия не помните — напишите, "
+        "от чего препарат."
+    ),
+    "chronic": (
+        "Какие ещё хронические заболевания у вас есть?\n\n"
+        "Напишите своими словами. Если, кроме перечисленного, ничего нет — нажмите «Нет»."
+    ),
     "allergy": "Есть ли аллергия на лекарства?\n\nЕсли да, напишите название препарата и как проявилась реакция: например, сыпь, зуд, отёк или другое. Если подробности не помните, так и напишите.",
 }
 
@@ -74,11 +114,7 @@ FIXED_TEXTS: dict[str, str] = {
 async def complaint_question(db: AsyncSession, questionnaire: Questionnaire) -> str:
     specialty = (await specialization_name(db, questionnaire.specialization_id) or "").casefold()
     if "гастро" in specialty:
-        return (
-            "С чем вы обращаетесь к гастроэнтерологу?\n\n"
-            "Например, с болью в животе, вздутием, изжогой, тошнотой "
-            "или другими жалобами на пищеварение."
-        )
+        return "С какой проблемой вы обращаетесь к гастроэнтерологу?"
     return FIXED_TEXTS["complaint"]
 
 
@@ -92,11 +128,65 @@ async def fixed_question(db: AsyncSession, questionnaire: Questionnaire, step: s
     return FIXED_TEXTS[step]
 
 
-def truncate_answer(value: str) -> tuple[str, bool]:
-    max_len = settings.questionnaire_answer_max_len
+# Шаги с увеличенным лимитом ответа (решение Д6): длинные списки препаратов
+# и операций нельзя молча обрезать на общем лимите.
+_STEP_ANSWER_MAX_LEN: dict[str, int] = {
+    "medications": 2000,
+    "surgery_trauma": 2000,
+}
+
+
+def answer_max_len(step: str) -> int:
+    return _STEP_ANSWER_MAX_LEN.get(step, settings.questionnaire_answer_max_len)
+
+
+def truncate_answer(value: str, step: str | None = None) -> tuple[str, bool]:
+    max_len = answer_max_len(step) if step else settings.questionnaire_answer_max_len
     if len(value) <= max_len:
         return value, False
     return value[:max_len], True
+
+
+def is_primary_gastro(specialization: str | None, visit_type: str | None) -> bool:
+    """Тот же гейт, что у GASTRO_FIXED_TEXTS: первичный приём у взрослого гастро."""
+    name = (specialization or "").casefold()
+    return visit_type == "primary" and "гастро" in name and "детск" not in name
+
+
+def is_new_gastro_anamnesis(questionnaire: Questionnaire) -> bool:
+    """True — сессия получает новый блок анамнеза (релиз 1).
+
+    ``GASTRO_ANAMNESIS_RELEASE_AT`` — дата выкладки в ISO. Пустое значение
+    означает «фича включена для всех сессий» (разработка, локальные прогоны).
+    """
+    release_at = getattr(settings, "gastro_anamnesis_release_at", "") or ""
+    if not release_at:
+        return True
+    created_at = questionnaire.created_at
+    if created_at is None:
+        return True
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    try:
+        release = datetime.fromisoformat(release_at)
+    except ValueError:
+        return True
+    if release.tzinfo is None:
+        release = release.replace(tzinfo=timezone.utc)
+    return created_at >= release
+
+
+async def gastro_flow_start_step(db: AsyncSession, questionnaire: Questionnaire) -> str:
+    """Первый вопрос после ИИ-уточнений: новый блок или старое поведение."""
+    specialization = await specialization_name(db, questionnaire.specialization_id)
+    if is_primary_gastro(specialization, questionnaire.visit_type) and is_new_gastro_anamnesis(questionnaire):
+        return "pressure"
+    return "medications"
+
+
+async def uses_new_gastro_anamnesis(db: AsyncSession, questionnaire: Questionnaire) -> bool:
+    specialization = await specialization_name(db, questionnaire.specialization_id)
+    return is_primary_gastro(specialization, questionnaire.visit_type) and is_new_gastro_anamnesis(questionnaire)
 
 
 def is_valid_appointment_time(value: str) -> bool:
@@ -181,7 +271,10 @@ async def resolve_initial_step(
 ) -> str:
     questionnaire.visit_type = "primary"
     if not doctor_preselected or questionnaire.doctor_membership_id is None:
-        return "choose_doctor"
+        doctors = await list_active_doctors(db, questionnaire.clinic_id)
+        if len(doctors) != 1:
+            return "choose_doctor"
+        questionnaire.doctor_membership_id = UUID(doctors[0]["membership_id"])
     membership_map, _ = await load_specializations_map(
         db,
         membership_ids=[questionnaire.doctor_membership_id],
@@ -217,6 +310,8 @@ async def _build_step_descriptor(
     step = questionnaire.current_step
 
     if questionnaire.kind == "dental":
+        if questionnaire.dental_form == "sp12":
+            return build_sp12_descriptor(questionnaire)
         return build_dental_descriptor(questionnaire)
     if questionnaire.kind == "gastro":
         return build_gastro_descriptor(questionnaire)
@@ -264,9 +359,13 @@ async def _build_step_descriptor(
         question = GASTRO_CHAT_QUESTIONS[step]
         return StepDescriptor(
             step_key=step,
-            step_type="text",
+            step_type="choice" if question.get("choice_only") else "text",
             text=question['text'],
-            choices=gastro_choices(question),
+            choices=[
+                option for option in gastro_choices(question)
+                if not (step.startswith('stool_') and option['label'] == 'Не знаю')
+            ],
+            max_length=answer_max_len(step),
         )
 
     if step in FIXED_TEXTS:
@@ -294,12 +393,24 @@ async def _build_step_descriptor(
             ]
         elif allow_none:
             step_type = "text_or_none"
+            if step in {"chronic", "medications"} and await uses_new_gastro_anamnesis(db, questionnaire):
+                # Чипы на существующих fixed-шагах (см. план, §6.6).
+                if step == "chronic":
+                    choices = [
+                        {"value": "unknown", "label": "Не знаю"},
+                        {"value": "prefer_not", "label": "Не хочу отвечать"},
+                    ]
+                else:
+                    choices = [
+                        {"value": "prefer_not", "label": "Не хочу отвечать"},
+                    ]
         return StepDescriptor(
             step_key=step,
             step_type=step_type,
             text=await fixed_question(db, questionnaire, step),
             allow_none=allow_none,
             choices=choices,
+            max_length=answer_max_len(step),
         )
 
     if step == "ai_clarify":
@@ -334,10 +445,11 @@ async def _build_step_descriptor(
             ).isoformat(),
         )
 
-    raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail=f"Unknown step {step}",
-    )
+    # Откат релиза: сессия могла остаться на шаге, которого старый код не знает.
+    # Сохранённые ответы не теряются, пациент попадает на реквизиты приёма.
+    logger.warning("Unknown questionnaire step %s, fallback to patient_info", step)
+    questionnaire.current_step = "patient_info"
+    return await _build_step_descriptor(db, questionnaire)
 
 
 async def list_active_doctors(
@@ -443,11 +555,13 @@ def build_collect_messages(
     return messages
 
 
-async def step_after_allergy(db: AsyncSession, questionnaire: Questionnaire) -> str:
+async def step_after_allergy(db: AsyncSession, questionnaire: Questionnaire, answer: str) -> str:
     if questionnaire.visit_type != "primary":
         return "patient_info"
     specialty = (await specialization_name(db, questionnaire.specialization_id) or "").casefold()
-    return "stool_frequency" if "гастро" in specialty and "детск" not in specialty else "patient_info"
+    if "гастро" not in specialty or "детск" in specialty:
+        return "patient_info"
+    return "allergy_reaction" if needs_allergy_reaction(answer) else "stool_frequency"
 
 
 async def next_unanswered_general_step(
@@ -459,7 +573,7 @@ async def next_unanswered_general_step(
     if step == "medications" and "medications" in answered:
         return "chronic"
     if step == "allergy" and "allergy" in answered:
-        return await step_after_allergy(db, questionnaire)
+        return await step_after_allergy(db, questionnaire, answered["allergy"])
     return step
 
 
@@ -582,6 +696,7 @@ async def apply_answer(
     none_answer: bool = False,
     selections: dict[str, list[str]] | None = None,
     texts: dict[str, str] | None = None,
+    fields: dict[str, Any] | None = None,
     revision: int | None = None,
     answer_id: UUID | None = None,
 ) -> tuple[StepDescriptor, bool, bool]:
@@ -622,6 +737,22 @@ async def apply_answer(
         now = datetime.now(timezone.utc)
         questionnaire.last_activity_at = now
         questionnaire.updated_at = now
+        if questionnaire.dental_form == "sp12":
+            try:
+                apply_sp12_answer(
+                    questionnaire,
+                    step_key=step_key,
+                    fields=fields or {},
+                    choice=choice,
+                    revision=revision,
+                    skip=skip,
+                    now=now,
+                )
+            except Sp12AnswerError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+            await db.commit()
+            await db.refresh(questionnaire)
+            return build_sp12_descriptor(questionnaire), False, False
         await apply_dental(
             questionnaire,
             step_key=step_key,
@@ -643,7 +774,7 @@ async def apply_answer(
     truncated = False
     text_value = value
     if text_value is not None:
-        text_value, truncated = truncate_answer(text_value.strip())
+        text_value, truncated = truncate_answer(text_value.strip(), step_key)
 
     now = datetime.now(timezone.utc)
     questionnaire.last_activity_at = now
@@ -753,7 +884,7 @@ async def apply_answer(
         questionnaire.current_step = await enter_ai_or_next(
             db,
             questionnaire,
-            "medications",
+            await gastro_flow_start_step(db, questionnaire),
         )
 
     elif step_key == "ai_clarify":
@@ -786,7 +917,11 @@ async def apply_answer(
                 answer_text=text_value or "",
             )
 
-        after = "medications" if questionnaire.visit_type == "primary" else "patient_info"
+        after = (
+            await gastro_flow_start_step(db, questionnaire)
+            if questionnaire.visit_type == "primary"
+            else "patient_info"
+        )
         if questionnaire.ai_questions_count >= ai_max_for(questionnaire.visit_type):
             questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, after)
         else:
@@ -798,25 +933,46 @@ async def apply_answer(
         choice_labels = {option['value']: option['label'] for option in gastro_choices(question)}
         if skip or (choice is not None and choice not in choice_labels) or (none_answer and 'none' not in choice_labels):
             raise HTTPException(status_code=400, detail="Invalid answer")
-        if ((choice is not None or none_answer) and text_value) or (none_answer and choice not in {None, "none"}):
-            raise HTTPException(status_code=400, detail="Choose a quick reply or send text")
-        if choice == "unknown":
+        if question.get('choice_only'):
+            if choice is None or text_value is not None or none_answer:
+                raise HTTPException(status_code=400, detail="Выберите один из вариантов ответа")
             answer_text = choice_labels[choice]
-        elif choice == "none" or none_answer:
-            answer_text = question['negative_text']
-        elif choice is not None:
-            answer_text = choice_labels[choice]
-        elif text_value:
-            answer_text = text_value
+            next_choice = choice
         else:
-            raise HTTPException(status_code=400, detail="Answer required")
+            if ((choice is not None or none_answer) and text_value) or (none_answer and choice not in {None, "none"}):
+                raise HTTPException(status_code=400, detail="Choose a quick reply or send text")
+            if choice == "unknown":
+                answer_text = choice_labels[choice]
+            elif choice == "none" or none_answer:
+                answer_text = question.get('negative_text') or choice_labels.get("none") or "Нет"
+            elif choice is not None:
+                answer_text = choice_labels[choice]
+            elif text_value:
+                answer_text = text_value
+            else:
+                raise HTTPException(status_code=400, detail="Answer required")
+            next_choice = choice or ("none" if none_answer else None)
+            if step_key == "stool_recent_changes" and text_value and normalized_question(text_value) == "не знаю":
+                next_choice = "unknown"
         await add_answer(db, questionnaire, step_key=step_key, kind="answer",
                          question_text=question['text'], answer_text=answer_text,
                          choice=choice or ("none" if none_answer else None))
-        questionnaire.current_step = question.get('next_by_choice', {}).get(choice or ('none' if none_answer else None), question['next'])
+        questionnaire.current_step = question.get('next_by_choice', {}).get(next_choice, question['next'])
 
     elif step_key in {"medications", "chronic", "allergy", "repeat_side_effects"}:
-        answer_text = "нет" if none_answer else text_value
+        chip_labels: dict[str, str] = {}
+        if step_key in {"chronic", "medications"} and await uses_new_gastro_anamnesis(db, questionnaire):
+            chip_labels = {"prefer_not": "Не хочу отвечать"}
+            if step_key == "chronic":
+                chip_labels["unknown"] = "Не знаю"
+        if choice is not None and choice not in chip_labels:
+            raise HTTPException(status_code=400, detail="Invalid choice")
+        if choice is not None and (text_value is not None or none_answer):
+            raise HTTPException(status_code=400, detail="Choose a quick reply or send text")
+        if choice is not None:
+            answer_text: str | None = chip_labels[choice]
+        else:
+            answer_text = "нет" if none_answer else text_value
         if answer_text is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -829,14 +985,20 @@ async def apply_answer(
             kind="answer",
             question_text=await fixed_question(db, questionnaire, step_key),
             answer_text=answer_text,
-            choice="none" if none_answer else None,
+            choice=choice or ("none" if none_answer else None),
         )
         if step_key == "medications":
-            questionnaire.current_step = "chronic"
+            if await uses_new_gastro_anamnesis(db, questionnaire):
+                questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
+            else:
+                questionnaire.current_step = "chronic"
         elif step_key == "chronic":
-            questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
+            if await uses_new_gastro_anamnesis(db, questionnaire):
+                questionnaire.current_step = "surgery_trauma"
+            else:
+                questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
         elif step_key == "allergy":
-            questionnaire.current_step = await step_after_allergy(db, questionnaire)
+            questionnaire.current_step = await step_after_allergy(db, questionnaire, answer_text)
         else:
             questionnaire.current_step = await enter_ai_or_next(
                 db,

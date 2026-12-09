@@ -35,6 +35,13 @@ class Clinic(Base):
         nullable=False,
         default="general",
     )
+    # Вариант стоматологической анкеты: standard (текущая) | sp12 (вкладыш 043/у).
+    dental_form: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="standard",
+        server_default="standard",
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),

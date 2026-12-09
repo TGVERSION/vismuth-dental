@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from .clinic import ClinicInvitationCreated, ClinicInvitationRead, QuestionnaireKind
+from .clinic import ClinicInvitationCreated, ClinicInvitationRead, DentalForm, QuestionnaireKind
 
 MemberStatus = Literal["invited", "active", "deactivated"]
 
@@ -90,6 +90,13 @@ class MyClinicRead(BaseModel):
     questionnaire_kind: QuestionnaireKind = Field(
         default="general",
         description="general — обычные анкеты; dental — стоматология; mixed — оба направления",
+    )
+    dental_form: DentalForm = Field(
+        default="standard",
+        description=(
+            "Вариант стоматологической анкеты: standard — текущая; sp12 — "
+            "вкладыш 043/у. Регистратуре нужно, чтобы требовать дату рождения."
+        ),
     )
     membership_id: UUID
     is_clinic_admin: bool

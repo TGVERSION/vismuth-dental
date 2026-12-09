@@ -40,6 +40,8 @@ class Questionnaire(Base):
     )
     specialization_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     kind: Mapped[str] = mapped_column(String(20), nullable=False, default="general")
+    # Снимок варианта стоматологической анкеты: NULL = standard (старые строки).
+    dental_form: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     visit_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(
         String(20),

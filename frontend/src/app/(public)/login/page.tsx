@@ -6,6 +6,7 @@ import { LoginRequest, mainApi } from '@/api';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/hooks/useAuth';
 import { handleClickEmail } from '@/hooks/openEmail';
+import { ManualLink } from '@/components/ManualLink';
 type AuthMode = 'login' | 'register' | 'verify';
 export default function AuthForms() {
   const { handleLogin, handleRegister, handleConfirmRegistration } = useAuth();
@@ -210,7 +211,7 @@ export default function AuthForms() {
   return (
     <div className="min-h-screen bg-[var(--ui-color-slate-100)] mx-auto my-auto flex items-center justify-center">
       <div className="bg-white rounded-2xl w-full max-w-130 p-6 sm:p-12">
-        <div className="mx-auto mb-[var(--ui-space-24)]">
+        <header className="mx-auto mb-[var(--ui-space-24)] flex flex-col items-center gap-3">
           <Image
             alt="logo"
             className="logo mx-auto"
@@ -218,7 +219,8 @@ export default function AuthForms() {
             width={299}
             height={38}
           />
-        </div>
+          <ManualLink />
+        </header>
         {mode === 'login' && (
           <>
             <h2 className="text-center text-[var(--ui-color-alabaster-950)] mb-[var(--ui-space-32)]">

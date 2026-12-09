@@ -91,6 +91,7 @@ async def create_clinic(
         access_until=payload.access_until,
         access_type=payload.access_type,
         questionnaire_kind=payload.questionnaire_kind,
+        dental_form=payload.dental_form,
         public_slug=await _unique_public_slug(db),
         created_at=now,
     )
@@ -200,6 +201,11 @@ async def patch_clinic(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="questionnaire_kind cannot be null",
+        )
+    if "dental_form" in data and data["dental_form"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="dental_form cannot be null",
         )
 
     for key, value in data.items():

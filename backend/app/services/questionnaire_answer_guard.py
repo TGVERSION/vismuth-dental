@@ -8,9 +8,13 @@ from .questionnaire_limits import check_answer_guard_limit
 from .questionnaire_step import StepDescriptor
 
 GUARDED_STEPS = frozenset({
-    'complaint', 'ai_clarify', 'medications', 'chronic', 'allergy',
+    'complaint', 'ai_clarify', 'medications', 'chronic', 'allergy', 'allergy_reaction',
     'stool_changes', 'weight_changes', 'family_history', 'repeat_change', 'repeat_side_effects',
     'stool_frequency', 'stool_form', 'stool_recent_changes', 'stool_change_onset',
+    'stool_impurities',
+    # Релиз 1: новые текстовые шаги гастро-анамнеза. Чувствительные шаги
+    # (женское здоровье, алкоголь) сюда не добавляем — их текст не уходит в ML.
+    'pressure_meds', 'diabetes_details', 'thyroid_details', 'surgery_trauma',
 })
 MAX_CONSECUTIVE = 3
 MAX_TOTAL = 6

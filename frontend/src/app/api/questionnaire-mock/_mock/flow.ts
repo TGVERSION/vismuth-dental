@@ -24,6 +24,8 @@ import { MOCK_AI_QUESTIONS } from './script';
 import {
   GASTRO_CHAT_FOLLOWUPS,
   gastroFollowupChoices,
+  needsAllergyReaction,
+  normalizeGastroReply,
 } from '@/lib/gastro-chat-questions';
 
 export type MockStepKey =
@@ -32,14 +34,24 @@ export type MockStepKey =
   | 'visit_type'
   | 'complaint'
   | 'ai_clarify'
+  | 'pressure'
+  | 'pressure_meds'
+  | 'diabetes'
+  | 'diabetes_details'
+  | 'thyroid'
+  | 'thyroid_details'
+  | 'surgery_trauma'
+  | 'pregnancy_now'
   | 'medications'
   | 'chronic'
   | 'allergy'
+  | 'allergy_reaction'
   | 'stool_changes'
   | 'stool_frequency'
   | 'stool_form'
   | 'stool_recent_changes'
   | 'stool_change_onset'
+  | 'stool_impurities'
   | 'weight_changes'
   | 'family_history'
   | 'repeat_change'
@@ -95,6 +107,16 @@ const FIXED_TEXTS: Partial<Record<MockStepKey, string>> = {
   repeat_side_effects: 'Были ли побочные эффекты или новые жалобы?',
 };
 
+/** Тексты гастро-версий fixed-шагов (как GASTRO_FIXED_TEXTS на backend). */
+const GASTRO_FIXED_TEXTS: Partial<Record<MockStepKey, string>> = {
+  medications:
+    'Перечислите, пожалуйста, остальные лекарственные препараты, витамины и БАД, которые вы принимаете — по назначениям любых врачей.\n\nПрепараты от давления, диабета и щитовидной железы вы уже могли назвать выше — их можно не повторять. Желательно с дозировками и как часто принимаете. Например: омепразол 20 мг утром, магний 400 мг вечером.\n\nОсобенно важно указать обезболивающие (ибупрофен, диклофенак, аспирин), разжижающие кровь (варфарин, ксарелто, эликвис), железо, висмут (Де-Нол), средства от изжоги, гормональные. Если названия не помните — напишите, от чего препарат.',
+  chronic:
+    'Какие ещё хронические заболевания у вас есть?\n\nНапишите своими словами. Если, кроме перечисленного, ничего нет — нажмите «Нет».',
+  allergy:
+    'Есть ли аллергия на лекарства?\n\nЕсли да, напишите название препарата и как проявилась реакция: например, сыпь, зуд, отёк или другое. Если подробности не помните, так и напишите.',
+};
+
 const GASTRO_FOLLOWUPS = GASTRO_CHAT_FOLLOWUPS;
 
 const isAdultPrimaryGastro = (q: MockQuestionnaire, env: MockFlowEnv) => {
@@ -107,16 +129,11 @@ const isAdultPrimaryGastro = (q: MockQuestionnaire, env: MockFlowEnv) => {
   );
 };
 
-const gastroFixedText = (step: string) =>
-  step === 'medications'
-    ? 'Какие лекарства вы принимаете сейчас?\n\nУкажите названия и дозировку в мг, мкг или г. Если её не помните — хотя бы сколько таблеток или капсул принимаете за один раз. Если знаете, добавьте, сколько раз в день. Можно написать, что дозировку не помните.'
-    : 'Есть ли аллергия на лекарства?\n\nЕсли да, напишите название препарата и как проявилась реакция: например, сыпь, зуд, отёк или другое. Если подробности не помните, так и напишите.';
-
 /** QUESTIONNAIRE_ANSWER_MAX_LEN backend по умолчанию. */
 const ANSWER_MAX_LEN = 1000;
 
 /** QUESTIONNAIRE_AI_PRIMARY_MAX / QUESTIONNAIRE_AI_REPEAT_MAX. */
-const AI_MAX = { primary: 6, repeat: 2 } as const;
+const AI_MAX = { primary: 3, repeat: 2 } as const;
 
 const fail = (
   status: number,
@@ -144,6 +161,7 @@ const emptyStep = (step_key: string, step_type: string): QuestionnaireStep => ({
   options: [],
   date_min: null,
   date_max: null,
+  max_length: null,
   code: null,
   completed: false,
   truncated: false,
@@ -254,18 +272,31 @@ export const describeStep = (
         ],
       };
 
+    case 'pressure':
+    case 'pressure_meds':
+    case 'diabetes':
+    case 'diabetes_details':
+    case 'thyroid':
+    case 'thyroid_details':
+    case 'surgery_trauma':
+    case 'pregnancy_now':
+    case 'allergy_reaction':
     case 'stool_changes':
     case 'stool_frequency':
     case 'stool_form':
     case 'stool_recent_changes':
     case 'stool_change_onset':
+    case 'stool_impurities':
     case 'weight_changes':
     case 'family_history': {
       const question = GASTRO_FOLLOWUPS[step];
       return {
-        ...emptyStep(step, 'text'),
+        ...emptyStep(step, question.choice_only ? 'choice' : 'text'),
         text: question.text,
-        choices: gastroFollowupChoices(question),
+        choices: gastroFollowupChoices(question).filter(
+          (option) => !step.startsWith('stool_') || option.label !== 'Не знаю',
+        ),
+        max_length: question.max_len ?? null,
       };
     }
 
@@ -279,7 +310,7 @@ export const describeStep = (
       return {
         ...emptyStep(step, 'text'),
         text: /гастро/i.test(specialty?.name ?? '')
-          ? 'С чем вы обращаетесь к гастроэнтерологу?\n\nНапример, с болью в животе, вздутием, изжогой, тошнотой или другими жалобами на пищеварение.'
+          ? 'С какой проблемой вы обращаетесь к гастроэнтерологу?'
           : (FIXED_TEXTS[step] ?? null),
       };
     }
@@ -287,16 +318,28 @@ export const describeStep = (
     case 'medications':
     case 'chronic':
     case 'allergy':
-    case 'repeat_side_effects':
+    case 'repeat_side_effects': {
+      const gastro = isAdultPrimaryGastro(questionnaire, env);
+      const step = questionnaire.currentStep;
+      const choices =
+        gastro && (step === 'chronic' || step === 'medications')
+          ? step === 'chronic'
+            ? [
+                { value: 'unknown', label: 'Не знаю' },
+                { value: 'prefer_not', label: 'Не хочу отвечать' },
+              ]
+            : [{ value: 'prefer_not', label: 'Не хочу отвечать' }]
+          : [];
       return {
         ...emptyStep(step, 'text_or_none'),
-        text:
-          (step === 'medications' || step === 'allergy') &&
-          isAdultPrimaryGastro(questionnaire, env)
-            ? gastroFixedText(step)
-            : (FIXED_TEXTS[step] ?? null),
+        text: gastro
+          ? (GASTRO_FIXED_TEXTS[step] ?? FIXED_TEXTS[step] ?? null)
+          : (FIXED_TEXTS[step] ?? null),
         allow_none: true,
+        choices,
+        max_length: step === 'medications' ? 2000 : null,
       };
+    }
 
     case 'ai_clarify':
       return {
@@ -385,8 +428,12 @@ export const applyAnswer = (
   let text: string | null = null;
   if (typeof answer.value === 'string') {
     text = answer.value.trim();
-    if (text.length > ANSWER_MAX_LEN) {
-      text = text.slice(0, ANSWER_MAX_LEN);
+    const limit =
+      answer.step_key === 'medications' || answer.step_key === 'surgery_trauma'
+        ? 2000
+        : ANSWER_MAX_LEN;
+    if (text.length > limit) {
+      text = text.slice(0, limit);
       truncated = true;
     }
   }
@@ -437,7 +484,11 @@ export const applyAnswer = (
 
     case 'complaint': {
       if (!text) return fail(400, 'Complaint is required');
-      next = enterAiOrNext(questionnaire, env, 'medications');
+      next = enterAiOrNext(
+        questionnaire,
+        env,
+        isAdultPrimaryGastro(questionnaire, env) ? 'pressure' : 'medications',
+      );
       break;
     }
 
@@ -446,28 +497,58 @@ export const applyAnswer = (
         return fail(400, 'Answer text required');
       }
       const after: MockStepKey =
-        questionnaire.visitType === 'primary' ? 'medications' : 'patient_info';
+        questionnaire.visitType === 'primary'
+          ? isAdultPrimaryGastro(questionnaire, env)
+            ? 'pressure'
+            : 'medications'
+          : 'patient_info';
       next = enterAiOrNext(questionnaire, env, after);
       break;
     }
 
+    case 'pressure':
+    case 'pressure_meds':
+    case 'diabetes':
+    case 'diabetes_details':
+    case 'thyroid':
+    case 'thyroid_details':
+    case 'surgery_trauma':
+    case 'pregnancy_now':
+    case 'allergy_reaction':
     case 'stool_changes':
     case 'stool_frequency':
     case 'stool_form':
     case 'stool_recent_changes':
     case 'stool_change_onset':
+    case 'stool_impurities':
     case 'weight_changes':
     case 'family_history': {
       const question = GASTRO_FOLLOWUPS[questionnaire.currentStep];
-      const choices = gastroFollowupChoices(question).map(
-        (option) => option.value,
+      const choices = gastroFollowupChoices(question);
+      const labels = Object.fromEntries(
+        choices.map((option) => [option.value, option.label]),
       );
       if (
         answer.skip ||
-        (answer.choice != null && !choices.includes(answer.choice)) ||
-        (answer.none && !choices.includes('none'))
+        (answer.choice != null && !(answer.choice in labels)) ||
+        (answer.none && !('none' in labels))
       )
         return fail(400, 'Invalid answer');
+      if (question.choice_only) {
+        if (
+          !answer.choice ||
+          text !== null ||
+          answer.none ||
+          !(answer.choice in labels)
+        )
+          return fail(400, 'Выберите один из вариантов ответа');
+        next = {
+          ...questionnaire,
+          currentStep: (question.next_by_choice?.[answer.choice] ??
+            question.next) as MockStepKey,
+        };
+        break;
+      }
       if (
         ((answer.choice != null || answer.none) && text) ||
         (answer.none && answer.choice != null && answer.choice !== 'none')
@@ -475,11 +556,14 @@ export const applyAnswer = (
         return fail(400, 'Choose a quick reply or send text');
       if (!text && !answer.none && !answer.choice)
         return fail(400, 'Answer required');
+      const nextChoice =
+        questionnaire.currentStep === 'stool_recent_changes' &&
+        normalizeGastroReply(text ?? '') === 'не знаю'
+          ? 'unknown'
+          : answer.choice ?? (answer.none ? 'none' : '');
       next = {
         ...questionnaire,
-        currentStep: (question.next_by_choice?.[
-          answer.choice ?? (answer.none ? 'none' : '')
-        ] ?? question.next) as MockStepKey,
+        currentStep: (question.next_by_choice?.[nextChoice] ?? question.next) as MockStepKey,
       };
       break;
     }
@@ -488,29 +572,32 @@ export const applyAnswer = (
     case 'chronic':
     case 'allergy':
     case 'repeat_side_effects': {
-      if (!answer.none && text === null) return fail(400, 'Answer required');
       const step = questionnaire.currentStep;
+      const gastro = isAdultPrimaryGastro(questionnaire, env);
+      const chipLabels: Record<string, string> = {};
+      if (gastro && (step === 'chronic' || step === 'medications')) {
+        chipLabels.prefer_not = 'Не хочу отвечать';
+        if (step === 'chronic') chipLabels.unknown = 'Не знаю';
+      }
+      if (answer.choice != null && !(answer.choice in chipLabels))
+        return fail(400, 'Invalid choice');
+      if (answer.choice != null && (text !== null || answer.none))
+        return fail(400, 'Choose a quick reply or send text');
+      if (answer.choice == null && text === null && !answer.none)
+        return fail(400, 'Answer required');
       next =
         step === 'medications'
-          ? { ...questionnaire, currentStep: 'chronic' }
+          ? { ...questionnaire, currentStep: gastro ? 'allergy' : 'chronic' }
           : step === 'chronic'
-            ? { ...questionnaire, currentStep: 'allergy' }
+            ? { ...questionnaire, currentStep: gastro ? 'surgery_trauma' : 'allergy' }
             : step === 'allergy'
               ? {
                   ...questionnaire,
                   currentStep:
-                    questionnaire.visitType === 'primary' &&
-                    (() => {
-                      const name =
-                        doctorById(
-                          env,
-                          questionnaire.doctorMembershipId,
-                        )?.specializations.find(
-                          (spec) => spec.id === questionnaire.specializationId,
-                        )?.name ?? '';
-                      return /гастро/i.test(name) && !/детск/i.test(name);
-                    })()
-                      ? 'stool_frequency'
+                    isAdultPrimaryGastro(questionnaire, env)
+                      ? (!answer.none && text && needsAllergyReaction(text)
+                          ? 'allergy_reaction'
+                          : 'stool_frequency')
                       : 'patient_info',
                 }
               : enterAiOrNext(questionnaire, env, 'patient_info');

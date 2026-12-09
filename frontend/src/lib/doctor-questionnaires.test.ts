@@ -228,6 +228,10 @@ describe('parseGaps', () => {
   it('пустое и отсутствующее — пустые списки', () => {
     const empty = {
       complaints: [],
+      chronic_conditions: [],
+      surgical_anamnesis: [],
+      family_anamnesis: [],
+      pregnancy: [],
       life_anamnesis: [],
       allergy_anamnesis: [],
       medications: [],
@@ -251,6 +255,10 @@ describe('parseGaps', () => {
 
     expect(result).toEqual({
       complaints: ['Как давно это началось?'],
+      chronic_conditions: [],
+      surgical_anamnesis: [],
+      family_anamnesis: [],
+      pregnancy: [],
       life_anamnesis: [],
       allergy_anamnesis: [],
       medications: ['Сколько раз в день?'],
@@ -259,10 +267,11 @@ describe('parseGaps', () => {
 });
 
 describe('buildSections', () => {
-  it('четыре раздела в порядке макета, пустой помечается', () => {
+  it('новые разделы видны только с текстом, базовые — всегда', () => {
     const sections = buildSections({
       structured: {
         complaints: ' Боль в пояснице ',
+        chronic_conditions: 'Гипертоническая болезнь',
         life_anamnesis: 'Гипертоническая болезнь',
         allergy_anamnesis: '   ',
       },
@@ -274,6 +283,7 @@ describe('buildSections', () => {
 
     expect(sections.map((section) => section.key)).toEqual([
       'complaints',
+      'chronic_conditions',
       'life_anamnesis',
       'allergy_anamnesis',
       'medications',
@@ -285,18 +295,46 @@ describe('buildSections', () => {
       gaps: ['Где именно болит?'],
     });
     expect(sections[1]).toMatchObject({
+      title: 'Хронические заболевания',
+      text: 'Гипертоническая болезнь',
+      isEmpty: false,
+    });
+    expect(sections[2]).toMatchObject({
       title: 'Анамнез жизни',
       text: 'Гипертоническая болезнь',
       isEmpty: false,
       gaps: ['С какого года?'],
     });
-    expect(sections[2]).toMatchObject({ text: '', isEmpty: true, gaps: [] });
-    expect(sections[3]).toMatchObject({ text: '', isEmpty: true });
+    expect(sections[3]).toMatchObject({ text: '', isEmpty: true, gaps: [] });
+    expect(sections[4]).toMatchObject({ text: '', isEmpty: true });
   });
 
-  it('без результата обработки все разделы пустые', () => {
+  it('пустые новые разделы не показываются', () => {
     const sections = buildSections({ structured: null, gaps: null });
+    expect(sections.map((section) => section.key)).toEqual([
+      'complaints',
+      'life_anamnesis',
+      'allergy_anamnesis',
+      'medications',
+    ]);
     expect(sections.every((section) => section.isEmpty)).toBe(true);
+  });
+
+  it('у гастро-первичного пустой «Анамнез жизни» не дублируется', () => {
+    const sections = buildSections({
+      structured: {
+        complaints: 'Боль',
+        chronic_conditions: 'Гипертония',
+        life_anamnesis: '',
+      },
+      gaps: null,
+    });
+    expect(sections.map((section) => section.key)).toEqual([
+      'complaints',
+      'chronic_conditions',
+      'allergy_anamnesis',
+      'medications',
+    ]);
   });
 });
 

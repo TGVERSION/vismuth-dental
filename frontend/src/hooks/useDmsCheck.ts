@@ -23,6 +23,7 @@ import {
   dmsStepAt,
   extractMkbCode,
   findTooLongTarget,
+  getDmsDemoResponse,
   mapDmsResponse,
   noGuidelineText,
   tooLongMessage,
@@ -147,13 +148,16 @@ export const useDmsCheck = (protocolId: string | null) => {
         // назначений, а клинрек после первого запроса уже разобран.
         const findings: DmsFinding[] = [];
         for (const target of plan.targets) {
-          const response = await mainApi.ml_handlers.check_dms(
-            dmsRequestFor(plan, target),
-            { signal: controller.signal },
-          );
+          const request = dmsRequestFor(plan, target);
+          const demo = getDmsDemoResponse(protocolId, request);
+          const response =
+            demo ??
+            (await mainApi.ml_handlers.check_dms(request, {
+              signal: controller.signal,
+            }));
           if (run.id !== id) return null;
           const finding = mapDmsResponse(target, response);
-          if (finding) findings.push(finding);
+          if (finding) findings.push(demo ? { ...finding, isDemo: true } : finding);
         }
 
         if (findings.length === 0) {
@@ -205,7 +209,7 @@ export const useDmsCheck = (protocolId: string | null) => {
         }
       }
     },
-    [],
+    [protocolId],
   );
 
   const finishItem = useCallback((sectionId: number) => {

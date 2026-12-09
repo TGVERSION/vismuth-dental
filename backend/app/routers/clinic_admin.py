@@ -193,6 +193,7 @@ async def my_clinic(
         clinic_public_slug=clinic.public_slug,
         clinic_public_url=_public_url(clinic.public_slug),
         questionnaire_kind=clinic.questionnaire_kind,
+        dental_form=getattr(clinic, "dental_form", "standard") or "standard",
         membership_id=membership.id,
         is_clinic_admin=membership.is_clinic_admin,
         is_doctor=membership.is_doctor,

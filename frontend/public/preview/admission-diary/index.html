@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Дневник поступления в РАО</title>
+  <link rel="stylesheet" href="/preview/admission-diary/diary.css?v=2">
+  <script src="/preview/admission-diary/scales.js?v=2" defer></script>
+  <script src="/preview/admission-diary/fields.js?v=2" defer></script>
+  <script src="/preview/admission-diary/pickers.js?v=2" defer></script>
+  <script src="/preview/admission-diary/diary.js?v=2" defer></script>
+</head>
+<body>
+  <div class="q-shell">
+    <header class="step-header">
+      <div class="back-slot">
+        <button type="button" id="back" class="q-icon-button" aria-label="Назад" title="Назад" hidden>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M19 12H5m7-7-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+      <progress id="progress" value="0" max="100" aria-label="Заполнение дневника"></progress>
+      <span id="percentage" aria-hidden="true">0%</span>
+    </header>
+    <main aria-label="Раздел дневника">
+      <div class="step-content">
+        <h1 id="step-title" tabindex="-1">Дневник поступления в РАО</h1>
+        <noscript><p>Включите JavaScript, чтобы открыть форму.</p></noscript>
+        <form id="diary" autocomplete="off"></form>
+        <div id="review" hidden></div>
+      </div>
+    </main>
+    <p id="scroll-hint" class="scroll-hint" role="status" hidden><span aria-hidden="true">↓ </span>Ниже ещё есть пункты</p>
+    <footer class="actions">
+      <button type="button" id="next" class="q-button" disabled>Далее</button>
+    </footer>
+    <section id="done" hidden>
+      <h1 tabindex="-1">Готово!</h1>
+      <p>Заполнение дневника завершено.</p>
+    </section>
+  </div>
+</body>
+</html>

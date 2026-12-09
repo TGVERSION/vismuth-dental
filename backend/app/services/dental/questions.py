@@ -15,6 +15,13 @@ from dataclasses import dataclass
 from typing import Literal
 
 OTHER = "other"
+ALLERGY_REACTION = "allergy.reaction"
+
+
+def is_uncertain_choice(label: str) -> bool:
+    """Не предлагать незнание кнопкой; свободный ответ и старые данные допустимы."""
+    normalized = label.casefold().replace("ё", "е")
+    return any(phrase in normalized for phrase in ("не знаю", "не помню"))
 
 
 @dataclass(frozen=True)
@@ -190,7 +197,7 @@ HEALTH_ITEMS = (
           _note("weight_loss", "похудение", "Причина?", "Например: диета")),
     _item("smoking", "Курю",
           FormRow(13, "Курите ли Вы", note="Если да, то как долго"),
-          _note("smoking", "курение", "Стаж?", "Например: 10 лет")),
+          _note("smoking", "курение", "Стаж курения?", "Например: 5 месяцев или 5 лет")),
     _item("oncology", "Онкологическое заболевание",
           FormRow(14, "Онкозаболевание", note="если да, то какое и давность"),
           _note("oncology", "онкология", "Какое и как давно?", "Например: 2018 год")),
@@ -330,13 +337,14 @@ HEALTH_ITEMS = (
               ("painkillers", "Обезболивающие (анальгин, аспирин)"),
               (OTHER, "Другое"),
           ), text_placeholder="Название препарата или вещества", selection_required=True),
-          Group(key="allergy.reaction", question="Как проявлялась?", options=_opts(
+          Group(key=ALLERGY_REACTION, question="Как проявлялась?", options=_opts(
               ("dizziness", "Головокружение или потеря сознания"),
               ("suffocation", "Удушье"),
               ("urticaria", "Крапивница"),
               ("quincke", "Отёк Квинке"),
               ("itch", "Зуд и покраснение кожи"),
-          )),
+              (OTHER, "Другое"),
+          ), text_placeholder="Опишите реакцию", text_show="on_other", selection_required=True),
           hint="лекарства, обезболивание, еда, пыльца, металлы"),
     _item("pregnancy", "Беременность, кормление грудью",
           FormRow(42, "Для женщин:", has_answer=False, sub_group="pregnancy", subs=(

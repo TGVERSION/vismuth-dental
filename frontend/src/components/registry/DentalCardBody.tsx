@@ -8,6 +8,7 @@ import {
   DentalImportant,
 } from '@/components/dental-card/DentalCardParts';
 import { gapQuestions } from '@/lib/doctor-questionnaires';
+import { Sp12CardBody } from './Sp12CardBody';
 
 interface DentalCardBodyProps {
   structured: DoctorQuestionnaireStructured;
@@ -17,8 +18,11 @@ interface DentalCardBodyProps {
 /**
  * Карточка стоматологической анкеты у регистратуры. Собрана правилами на
  * backend — здесь только показ, разделами того же вида, что у врача.
+ * Вариант `sp12` (вкладыш 043/у) показывается своим составом разделов;
+ * стандартная вёрстка не меняется.
  */
 export const DentalCardBody = ({ structured, gaps }: DentalCardBodyProps) => {
+  if (structured.sp12) return <Sp12CardBody structured={structured} />;
   const questions = gapQuestions(gaps);
   return (
     <div className="flex flex-col gap-9">

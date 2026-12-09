@@ -25,7 +25,7 @@ Invite врача: `specialization_ids` обязательны при `is_doctor
 ## POST /super-admin/clinics
 
 - **Назначение:** создать клинику
-- **Поведение:** генерирует immutable `public_slug`; `201`. `questionnaire_kind`: `general` (по умолчанию — многопрофильная, обычные анкеты по ссылке и QR), `dental` (стоматология, только персональные ссылки регистратуры) или `mixed` (оба направления одновременно). В `mixed` общая ссылка и ссылки врачей запускают обычный сценарий, персональные приглашения — стоматологический, см. [clinic-questionnaires.md](clinic-questionnaires.md). Существующие клиники сохраняют прежний режим; новый включается супер-администратором.
+- **Поведение:** генерирует immutable `public_slug`; `201`. `questionnaire_kind`: `general` (по умолчанию — многопрофильная, обычные анкеты по ссылке и QR), `dental` (стоматология, только персональные ссылки регистратуры) или `mixed` (оба направления одновременно). В `mixed` общая ссылка и ссылки врачей запускают обычный сценарий, персональные приглашения — стоматологический, см. [clinic-questionnaires.md](clinic-questionnaires.md). Существующие клиники сохраняют прежний режим; новый включается супер-администратором. `dental_form` — вариант стоматологической анкеты: `standard` (по умолчанию — текущая) или `sp12` (официальный вкладыш 043/у, СП № 12); применяется к новым персональным ссылкам, уже созданные ссылки и заполненные анкеты сохраняют свой снимок.
 - **Ответ (смысл):** карточка клиники + computed access status, `doctors_count=0`
 - **Frontend:** форма создания в супер-админке
 - **Код:** `create_clinic`
@@ -45,8 +45,8 @@ Invite врача: `specialization_ids` обязательны при `is_doctor
 
 ## PATCH /super-admin/clinics/{clinic_id}
 
-- **Назначение:** частичное обновление (name, phone, email, logo_url, brand_color, doctors_limit, access_*, questionnaire_kind)
-- **Поведение:** `public_slug` не меняется; выставляет `updated_at`. `questionnaire_kind: null` → `400`. Смена типа не трогает начатые анкеты: у каждой свой `kind`, она дозаполняется по прежним правилам
+- **Назначение:** частичное обновление (name, phone, email, logo_url, brand_color, button_color, doctors_limit, access_*, questionnaire_kind, dental_form)
+- **Поведение:** `public_slug` не меняется; выставляет `updated_at`. `questionnaire_kind: null` → `400`, `dental_form: null` → `400`; неизвестный `dental_form` отклоняется схемой. Смена типа не трогает начатые анкеты: у каждой свой `kind`, она дозаполняется по прежним правилам. Смена `dental_form` действует только на новые персональные ссылки — в каждой анкете хранится снимок варианта
 - **Код:** `patch_clinic`
 
 ## DELETE /super-admin/clinics/{clinic_id}

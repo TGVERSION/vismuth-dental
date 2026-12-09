@@ -29,7 +29,6 @@ export const useDentalDraft = (id: string, step: QuestionnaireStep) => {
   }
   const revision = step.dental?.revision ?? 0;
   const baseline = dentalDraftBaseline(step);
-  const form = step.dental_form ?? 'standard';
   useEffect(() => {
     const saved = readDentalDraft(
       browserStorage('session'),
@@ -38,13 +37,12 @@ export const useDentalDraft = (id: string, step: QuestionnaireStep) => {
       revision,
       Date.now(),
       baseline,
-      form,
     );
     // Restore once after hydration; the keyed step component owns this buffer.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (saved) setDraft(normalizeDentalDraft(saved));
     setRestored(true);
-  }, [id, step.step_key, revision, baseline, form]);
+  }, [id, step.step_key, revision, baseline]);
   const updateDraft = useCallback(
     (change: DentalDraft | ((current: DentalDraft) => DentalDraft)) => {
       setDraft((current) => {
@@ -57,12 +55,11 @@ export const useDentalDraft = (id: string, step: QuestionnaireStep) => {
           next,
           Date.now(),
           baseline,
-          form,
         );
         return next;
       });
     },
-    [id, step.step_key, revision, baseline, form],
+    [id, step.step_key, revision, baseline],
   );
   return { draft, setDraft: updateDraft, restored };
 };

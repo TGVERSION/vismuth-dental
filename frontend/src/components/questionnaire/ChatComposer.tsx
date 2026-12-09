@@ -220,8 +220,10 @@ export const ChatComposer = ({
           }}
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={(event) => {
-            // Enter отправляет, Shift+Enter — перенос строки.
-            if (event.key === 'Enter' && !event.shiftKey) {
+            // На десктопе Enter отправляет, Shift+Enter — перенос строки.
+            // На телефоне Enter должен переносить строку: иначе нельзя
+            // составить список препаратов построчно, отправка — кнопкой.
+            if (event.key === 'Enter' && !event.shiftKey && isDesktop) {
               event.preventDefault();
               submit();
             }

@@ -5,7 +5,6 @@ import {
   buildDmsPlan,
   classifyDmsError,
   DMS_APPOINTMENTS_MAX_LENGTH,
-  DMS_EMBEDDINGS_MESSAGE,
   DMS_ERROR_MESSAGE,
   DMS_GUIDELINE_FILE_MESSAGE,
   DMS_NOT_DEPLOYED_MESSAGE,
@@ -15,35 +14,10 @@ import {
   dmsStepAt,
   extractMkbCode,
   findTooLongTarget,
-  getDmsDemoResponse,
   mapDmsResponse,
   noGuidelineText,
   removeUnnecessary,
 } from './dms-check';
-
-describe('getDmsDemoResponse', () => {
-  it('размечает только исходные назначения учебного протокола', () => {
-    const protocolId = 'd9d282eb-4c69-420d-ba95-da316357964d';
-    const retained = 'Вести дневник домашнего артериального давления.';
-    const flagged = 'Демонстрационная процедура X (условная позиция).';
-    const request = {
-      mkb: 'I10 — Эссенциальная (первичная) гипертензия',
-      appointments: [retained, flagged].join('\n'),
-    };
-    const response = getDmsDemoResponse(protocolId, request);
-    expect(response?.appointments.filter((part) => part.unnecessary)).toEqual([
-      { text: flagged, unnecessary: true },
-    ]);
-    expect(response?.appointments.map((part) => part.text).join('')).toBe(
-      request.appointments,
-    );
-    expect(getDmsDemoResponse('another-protocol', request)).toBeUndefined();
-    expect(getDmsDemoResponse(protocolId, { ...request, mkb: 'I11' })).toBeUndefined();
-    expect(
-      getDmsDemoResponse(protocolId, { ...request, appointments: retained }),
-    ).toBeUndefined();
-  });
-});
 
 const field = (id: string, fieldType = 'text') =>
   ({ id, field_type: fieldType }) as StructureProtocolsFields;
@@ -275,12 +249,6 @@ describe('classifyDmsError', () => {
       kind: 'error',
       message: DMS_ERROR_MESSAGE,
     });
-  });
-
-  it('отдельно сообщает о сбое поиска по рекомендациям', () => {
-    expect(
-      classifyDmsError({ status: 502, code: 'embeddings_unavailable' }),
-    ).toEqual({ kind: 'unavailable', message: DMS_EMBEDDINGS_MESSAGE });
   });
 });
 

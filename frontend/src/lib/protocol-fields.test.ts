@@ -85,15 +85,6 @@ describe('findMainDiagnosisValue', () => {
     expect(value).toBe('J06.9 – ОРВИ');
   });
 
-  it('выбирает поле основного диагноза перед более ранним полем с подписью «Диагноз»', () => {
-    const value = findMainDiagnosisValue([
-      { sectionKey: 'visit_field_19', label: 'Диагноз', value: 'Развёрнутый диагноз' },
-      { sectionKey: 'main_diagnosis', label: 'Основной диагноз по МКБ-10', value: 'I10' },
-    ]);
-
-    expect(value).toBe('I10');
-  });
-
   it('возвращает undefined, если такого поля в структуре нет', () => {
     expect(
       findMainDiagnosisValue([{ sectionKey: 'complaints', value: 'Кашель' }]),

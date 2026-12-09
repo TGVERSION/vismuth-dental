@@ -53,16 +53,9 @@ export const DmsReviewBlock: React.FC<DmsReviewBlockProps> = ({
         <div id={noteId} className="flex flex-col gap-[var(--ui-space-2)]">
           <p className="flex items-center gap-[var(--ui-space-6)] text-[length:var(--ui-font-size-13)] text-[var(--ui-color-alabaster-950)]">
             <SparkleIcon />
-            {finding.isDemo
-              ? 'Демонстрация ДМС — условных замечаний: '
-              : 'Не подтверждаются клин. реком. — отмечено: '}
+            Не подтверждаются клин. реком. — отмечено:{' '}
             {finding.unnecessaryCount}
           </p>
-          {finding.isDemo && (
-            <p className="pl-5 text-[length:var(--ui-font-size-13)] text-[var(--ui-color-alabaster-950)]">
-              Ответ смоделирован для учебного протокола.
-            </p>
-          )}
           {guidelineTitle && (
             <p className="pl-5 text-[length:var(--ui-font-size-13)] text-[var(--ui-color-alabaster-950)]">
               По рекомендациям «{guidelineTitle}»
@@ -80,9 +73,7 @@ export const DmsReviewBlock: React.FC<DmsReviewBlockProps> = ({
                 key={index}
                 className="rounded-[var(--ui-radius-xs)] bg-[var(--ui-color-red-50)] px-[5px] py-[var(--ui-space-2)] text-[var(--ui-color-red-800)] [box-decoration-break:clone]"
               >
-                <span className="sr-only">
-                  {finding.isDemo ? 'условное замечание: ' : 'нет в клин. реком.: '}
-                </span>
+                <span className="sr-only">нет в клин. реком.: </span>
                 {segment.text}
               </mark>
             ) : (

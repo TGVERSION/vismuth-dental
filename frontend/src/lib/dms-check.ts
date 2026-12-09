@@ -63,32 +63,6 @@ export const dmsRequestFor = (
   target: DmsTarget,
 ): CheckDmsRequest => ({ mkb: plan.mkb, appointments: target.value });
 
-const DMS_DEMO_PROTOCOL_ID = 'd9d282eb-4c69-420d-ba95-da316357964d';
-const DMS_DEMO_APPOINTMENTS = 'Вести дневник домашнего артериального давления.\n';
-const DMS_DEMO_FLAGGED = 'Демонстрационная процедура X (условная позиция).';
-
-/** Учебный ответ для одного черновика и его исходного синтетического текста. */
-export const getDmsDemoResponse = (
-  protocolId: string | null,
-  request: CheckDmsRequest,
-): CheckDmsResponse | undefined => {
-  if (
-    protocolId !== DMS_DEMO_PROTOCOL_ID ||
-    extractMkbCode(request.mkb) !== 'I10' ||
-    request.appointments !== DMS_DEMO_APPOINTMENTS + DMS_DEMO_FLAGGED
-  ) {
-    return undefined;
-  }
-
-  return {
-    appointments: [
-      { text: DMS_DEMO_APPOINTMENTS, unnecessary: false },
-      { text: DMS_DEMO_FLAGGED, unnecessary: true },
-    ],
-    fragments: [],
-  };
-};
-
 /** Первый раздел, который backend не примет из-за длины. */
 export const findTooLongTarget = (plan: DmsPlan): DmsTarget | null =>
   plan.targets.find(
@@ -98,7 +72,6 @@ export const findTooLongTarget = (plan: DmsPlan): DmsTarget | null =>
 /** Итог проверки одного раздела, где есть отмеченные назначения. */
 export interface DmsFinding {
   sectionId: number;
-  isDemo?: boolean;
   /** Текст раздела в момент запуска. */
   original: string;
   segments: CheckDmsSegment[];
@@ -202,8 +175,6 @@ export const DMS_NOT_DEPLOYED_MESSAGE =
   'Проверка для ДМС пока недоступна на этом сервере.';
 export const DMS_GUIDELINE_FILE_MESSAGE =
   'Файл клинических рекомендаций для этого диагноза не открылся. Сообщите администратору.';
-export const DMS_EMBEDDINGS_MESSAGE =
-  'Проверка для ДМС недоступна: не работает поиск по клиническим рекомендациям. Сообщите администратору.';
 export const DMS_ALL_CONFIRMED_MESSAGE =
   'Лишних назначений нет: всё подтверждается клиническими рекомендациями.';
 
@@ -226,9 +197,6 @@ export const classifyDmsError = (
   }
   if (code === 'pdf_invalid' || code === 's3_object_not_found') {
     return { kind: 'unavailable', message: DMS_GUIDELINE_FILE_MESSAGE };
-  }
-  if (code === 'embeddings_unavailable') {
-    return { kind: 'unavailable', message: DMS_EMBEDDINGS_MESSAGE };
   }
   if (error?.status === 404) {
     return { kind: 'unavailable', message: DMS_NOT_DEPLOYED_MESSAGE };

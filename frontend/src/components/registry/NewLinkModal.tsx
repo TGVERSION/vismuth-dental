@@ -1,41 +1,33 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import type { RegistryQuestionnaireCreated } from '@/api';
+import { useEffect, useRef, useState } from 'react';
 import { mainApi } from '@/api';
 import { ApiError } from '@/api/base-client';
-import {
-  ModalShell,
-  PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
-} from '@/components/settings/clinics/ModalShell';
-import { FieldRow, INPUT_CLASS } from '@/components/settings/clinics/fields';
+import { completedApi } from '@/api/completed-api';
+import { ModalShell } from '@/components/settings/clinics/ModalShell';
+import { DateField } from '@/components/DateField';
+import { INPUT_CLASS } from '@/components/settings/clinics/fields';
+import { PatientLinkResult } from '@/components/doctor-questionnaires/PatientLinkResult';
 import { LinkQrCard } from '@/components/doctor-questionnaires/LinkQrCard';
+import { QrPrintSheet } from '@/components/doctor-questionnaires/QrPrintSheet';
+import { useQuestionnaireQrPrint } from '@/hooks/useQuestionnaireQrPrint';
 import { fieldFillClass } from '@/lib/field-fill';
-import { logWarn } from '@/lib/logger';
-import {
-  EMPTY_NEW_LINK,
-  buildNewLinkPayload,
-  inviteLinkItem,
-  validateNewLink,
-  type NewLinkErrors,
-  type NewLinkForm,
-} from '@/lib/registry';
+import { toDateInputValue } from '@/lib/questionnaire';
+import { normalizeQrUrl } from '@/lib/qr';
+import { buildNewLinkPayload } from '@/lib/registry';
 
 const HAS_CYRILLIC = /[а-яё]/i;
 
-/** Текст ошибки для регистратуры — только по-русски. */
 const createErrorText = (error: unknown): string => {
-  if (!(error instanceof ApiError))
-    return 'Не удалось создать ссылку. Проверьте интернет и попробуйте ещё раз.';
-  if (error.status === 503)
-    return 'Доступ клиники к сервису закончился — новые ссылки создать нельзя';
-  if (error.status === 409)
-    return 'Клиника работает с общей анкетой — персональные ссылки недоступны';
-  if (error.status === 400 || error.status === 422) {
-    // Тексты проверок backend уже по-русски; прочие — общим текстом.
-    if (HAS_CYRILLIC.test(error.message)) return error.message;
-    return 'Проверьте поля формы';
+  if (error instanceof ApiError) {
+    if (error.status === 503)
+      return 'Доступ клиники к сервису закончился — новые ссылки создать нельзя';
+    if (error.status === 409)
+      return 'Клиника работает с общей анкетой — персональные ссылки недоступны';
+    if (error.status === 400 || error.status === 422)
+      return HAS_CYRILLIC.test(error.message)
+        ? error.message
+        : 'Проверьте поля формы';
   }
   return 'Не удалось создать ссылку. Попробуйте ещё раз.';
 };
@@ -43,60 +35,56 @@ const createErrorText = (error: unknown): string => {
 interface NewLinkModalProps {
   clinicId: string;
   onClose: () => void;
-  /** Ссылка создана: обновить список и открыть анкету. */
-  onCreated: (created: RegistryQuestionnaireCreated) => void;
-  /**
-   * Вариант `sp12`: дата рождения обязательна — по ней печатается шапка
-   * бланка 043/у, без неё backend ответит 400.
-   */
-  requireBirthDate?: boolean;
 }
 
-/**
- * «Новая ссылка»: ФИО пациента → персональная ссылка и QR. Врач и время
- * приёма не нужны: анкета, как бумажная, к ним не привязана.
- * Ссылка показывается один раз — потом её можно только перевыпустить.
- * Поля и кнопки — как в окне приглашения сотрудника (`InviteMemberModal`).
- */
-export const NewLinkModal = ({
-  clinicId,
-  onClose,
-  onCreated,
-  requireBirthDate = false,
-}: NewLinkModalProps) => {
-  const [form, setForm] = useState<NewLinkForm>(EMPTY_NEW_LINK);
-  const [errors, setErrors] = useState<NewLinkErrors>({});
+export const NewLinkModal = ({ clinicId, onClose }: NewLinkModalProps) => {
+  const [fullName, setFullName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [url, setUrl] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [created, setCreated] = useState<RegistryQuestionnaireCreated | null>(
-    null,
-  );
-  // Состояние обновится только после рендера: без ссылки два клика подряд
-  // создали бы две анкеты.
+  const [clinicUrl, setClinicUrl] = useState<string | null>(null);
+  const [clinicLinkError, setClinicLinkError] = useState(false);
+  const [clinicLinkRetry, setClinicLinkRetry] = useState(0);
+  const { print, printText } = useQuestionnaireQrPrint();
   const savingRef = useRef(false);
 
-  const set =
-    (field: keyof NewLinkForm) => (event: { target: { value: string } }) =>
-      setForm((current) => ({ ...current, [field]: event.target.value }));
+  useEffect(() => {
+    let active = true;
+    completedApi.links(clinicId).then(
+      (links) => {
+        if (active) setClinicUrl(links.dental_public_url);
+      },
+      () => {
+        if (active) setClinicLinkError(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [clinicId, clinicLinkRetry]);
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateNewLink(form, { requireBirthDate });
-    setErrors(found);
-    if (Object.keys(found).length > 0 || savingRef.current) return;
+    if (savingRef.current) return;
+
+    const payload = buildNewLinkPayload(fullName, birthDate);
+    setNameError(payload ? '' : 'Укажите фамилию и имя');
+    setServerError('');
+    if (!payload) return;
 
     savingRef.current = true;
     setIsSaving(true);
-    setServerError(null);
     try {
       const result = await mainApi.clinicQuestionnaires.create(
         clinicId,
-        buildNewLinkPayload(form),
+        payload,
       );
-      setCreated(result);
-      onCreated(result);
+      setUrl(result.url);
+      setFullName('');
+      setBirthDate('');
     } catch (error) {
-      logWarn('Регистратура: ссылка не создана', error);
       setServerError(createErrorText(error));
     } finally {
       savingRef.current = false;
@@ -104,122 +92,111 @@ export const NewLinkModal = ({
     }
   };
 
-  if (created) {
-    return (
-      // Ссылка показывается один раз: случайный клик мимо окна или Esc не
-      // должны её терять — закрыть можно крестиком или кнопкой «Готово».
-      <ModalShell title="Ссылка готова" onClose={onClose} dismissDisabled>
-        <LinkQrCard item={inviteLinkItem(created)} />
-        <div className="mt-[var(--ui-space-32)] flex flex-col gap-3">
-          <button
-            type="button"
-            className={PRIMARY_BUTTON_CLASS}
-            onClick={onClose}
-          >
-            Готово
-          </button>
-          <button
-            type="button"
-            className={SECONDARY_BUTTON_CLASS}
-            onClick={() => {
-              setCreated(null);
-              setForm(EMPTY_NEW_LINK);
-            }}
-          >
-            Ещё одна ссылка
-          </button>
-        </div>
-      </ModalShell>
-    );
-  }
-
-  const field = (value: string) => `${INPUT_CLASS} ${fieldFillClass(value)}`;
-
   return (
     <ModalShell
-      title="Новая ссылка на анкету"
+      title="Создание ссылки пациенту"
+      layout="wide-top"
       onClose={onClose}
       closeDisabled={isSaving}
+      dismissDisabled={Boolean(url)}
     >
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col">
-        <FieldRow label="Фамилия" htmlFor="nl-last" error={errors.lastName}>
-          <input
-            id="nl-last"
-            className={field(form.lastName)}
-            value={form.lastName}
-            onChange={set('lastName')}
-            maxLength={255}
-            autoFocus
-          />
-        </FieldRow>
-        <FieldRow label="Имя" htmlFor="nl-first" error={errors.firstName}>
-          <input
-            id="nl-first"
-            className={field(form.firstName)}
-            value={form.firstName}
-            onChange={set('firstName')}
-            maxLength={255}
-          />
-        </FieldRow>
-        <FieldRow label="Отчество" hint="Если есть" htmlFor="nl-middle">
-          <input
-            id="nl-middle"
-            className={field(form.middleName)}
-            value={form.middleName}
-            onChange={set('middleName')}
-            maxLength={255}
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Дата рождения"
-          htmlFor="nl-birth"
-          error={errors.birthDate}
-          hint={
-            requireBirthDate
-              ? 'Обязательна: нужна для бланка анкеты 043/у'
-              : undefined
-          }
+      <div className="custom-scrollbar -mx-2 max-h-[70dvh] overflow-y-auto px-2">
+        <form
+          onSubmit={handleSubmit}
+          className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,auto)_8rem]"
         >
-          <input
-            id="nl-birth"
-            type="date"
-            className={field(form.birthDate ?? '')}
-            value={form.birthDate ?? ''}
-            onChange={set('birthDate')}
-            max={new Date().toISOString().slice(0, 10)}
-            required={requireBirthDate}
-            aria-required={requireBirthDate}
+          <div className="min-w-0">
+            <input
+              className={`${INPUT_CLASS} ${fieldFillClass(fullName)}`}
+              aria-label="ФИО пациента"
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? 'new-link-name-error' : undefined}
+              placeholder="ФИО пациента"
+              autoComplete="off"
+              value={fullName}
+              onChange={(event) => {
+                setFullName(event.target.value);
+                setNameError('');
+              }}
+              maxLength={767}
+              disabled={isSaving}
+              autoFocus
+            />
+            {nameError && (
+              <p
+                id="new-link-name-error"
+                role="alert"
+                className="mt-1 text-xs text-[var(--ui-color-red-600)]"
+              >
+                {nameError}
+              </p>
+            )}
+          </div>
+          <DateField
+            birthDate={{ autoComplete: 'off' }}
+            aria-label="Дата рождения"
+            placeholder="Дата рождения"
+            value={birthDate}
+            onChange={setBirthDate}
+            max={toDateInputValue(new Date())}
+            disabled={isSaving}
           />
-        </FieldRow>
-
-        {serverError ? (
-          <p
-            role="alert"
-            className="mt-3 text-sm text-[var(--ui-color-red-600)]"
-          >
-            {serverError}
-          </p>
-        ) : null}
-
-        <div className="mt-[var(--ui-space-32)] flex flex-col gap-3">
           <button
             type="submit"
+            className="vismuth-button whitespace-nowrap"
+            data-size="s"
             disabled={isSaving}
-            className={PRIMARY_BUTTON_CLASS}
           >
             {isSaving ? 'Создаём…' : 'Создать ссылку'}
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            className={SECONDARY_BUTTON_CLASS}
-          >
-            Отмена
-          </button>
-        </div>
-      </form>
+          {serverError && (
+            <p
+              role="alert"
+              className="text-sm text-[var(--ui-color-red-600)] sm:col-span-3"
+            >
+              {serverError}
+            </p>
+          )}
+          {url && (
+            <div className="min-w-0 sm:col-span-3">
+              <PatientLinkResult key={url} url={url} />
+            </div>
+          )}
+        </form>
+        {clinicUrl && (
+          <div className="mt-6">
+            <LinkQrCard
+              item={{
+                kind: 'clinic',
+                title: 'Общая ссылка на стоматологию',
+                description: 'Бессрочная ссылка',
+                url: clinicUrl,
+                qrText: normalizeQrUrl(clinicUrl),
+                fileName: 'vismuth-qr-dental.png',
+              }}
+              onPrint={print}
+            />
+          </div>
+        )}
+        {clinicLinkError && (
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <p role="alert">
+              Не удалось загрузить общую ссылку на стоматологию
+            </p>
+            <button
+              type="button"
+              className="vismuth-function-button"
+              onClick={() => {
+                setClinicLinkError(false);
+                setClinicLinkRetry((value) => value + 1);
+              }}
+            >
+              Повторить
+            </button>
+          </div>
+        )}
+      </div>
+      {printText ? <QrPrintSheet text={printText} /> : null}
     </ModalShell>
   );
 };

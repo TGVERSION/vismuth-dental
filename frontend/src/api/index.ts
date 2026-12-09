@@ -718,21 +718,15 @@ export interface QuestionnaireStep {
    * Форма сужается в `lib/dental-questionnaire.ts`. У общей анкеты пусто.
    */
   groups?: unknown[];
+  /** Вариант sp12: тип анкеты этой ссылки. */
+  dental_form?: DentalForm;
+  /** Вариант sp12: поля шага (контракт §5). */
+  fields?: Sp12Field[];
   /** Дескриптор отдельного первичного гастросценария; проверяется перед рендером. */
   gastro?: unknown;
-  /**
-   * Вариант стоматологической анкеты шага: `sp12` при официальном вкладыше.
-   * Нет поля (старые анкеты) — `standard`.
-   */
-  dental_form?: DentalForm;
-  /**
-   * Вариант `sp12`, `step_type=sp12_form`: поля шага по контракту §5.
-   * Сужаются и проверяются в `lib/sp12-questionnaire.ts`.
-   */
-  fields?: Sp12Field[];
   /** Стоматология: серверная ревизия, сохранённые ответы и разрешённые исправления. */
   dental?: {
-    /** `sp12` — вариант вкладыша; нет поля — `standard`. */
+    /** sp12: вариант анкеты. */
     form?: DentalForm;
     revision: number;
     question_key?: string;
@@ -741,32 +735,21 @@ export interface QuestionnaireStep {
     conversation_progress?: { current: number; total: number; label: string };
     answers: {
       flow_version?: number;
-      /** Вариант `standard`: строки здоровья и уточнения (у `sp12` — `fields`). */
-      health_answered?: string[];
-      health?: string[] | null;
-      health_unknown?: string[];
-      health_comments?: Record<string, string>;
-      groups?: Record<string, { selected: string[]; text: string }>;
-      /** sp12: плоская карта ответов по ключам полей. */
+      /** sp12: плоская карта ответов. */
       fields?: Record<string, string | string[]>;
-      /** sp12: ключи пройденных шагов. */
+      /** sp12: пройденные шаги внутри ответов. */
       completed_steps?: string[];
+      health_answered?: string[];
+      health: string[] | null;
+      health_unknown: string[];
+      health_comments?: Record<string, string>;
+      groups: Record<string, { selected: string[]; text: string }>;
       ai?: {
         question: string;
         answer: string;
         choices?: string[];
         skipped?: boolean;
       }[];
-    };
-    /** sp12: шаги, которые пациент уже прошёл (для «Назад»). */
-    completed_steps?: string[];
-    /** sp12: пациент из ссылки; ФИО не редактируется. */
-    patient?: {
-      last_name: string;
-      first_name: string;
-      middle_name: string | null;
-      /** `YYYY-MM-DD`; может отсутствовать у старой ссылки. */
-      birth_date: string | null;
     };
     editable_steps?: string[];
     progress?: { current: number; total: number; label: string };
@@ -780,12 +763,23 @@ export interface QuestionnaireStep {
     }[];
     page?: { kind: 'health' | 'details'; current: number; total: number };
     review?: DoctorQuestionnaireStructured;
+    /** sp12: пройденные шаги. */
+    completed_steps?: string[];
+    /** sp12: пациент из персональной ссылки. */
+    patient?: {
+      last_name: string;
+      first_name: string;
+      middle_name: string | null;
+      birth_date: string | null;
+    };
   };
   /** YYYY-MM-DD по часам сервера. */
   date_min: string | null;
   date_max: string | null;
   /** Лимит длины текстового ответа на шаге; null — общий предел. */
   max_length?: number | null;
+  /** Ожидаемое число шагов сценария — для шкалы прогресса. */
+  progress_total?: number | null;
   /** Данные приёма, уже заданные сотрудником в ссылке; пациент их не меняет. */
   appointment_date?: string | null;
   appointment_time?: string | null;
@@ -837,7 +831,7 @@ export interface QuestionnaireStepAnswer {
   selections?: Record<string, string[]>;
   /** Стоматологическая анкета: свой текст по ключу группы. */
   texts?: Record<string, string>;
-  /** Вариант `sp12`: ответы полей шага плоской картой (контракт §5, §7). */
+  /** Вариант sp12: плоская карта ответов шага. */
   fields?: Record<string, string | string[]>;
   /** Пропустить вопрос — только у уточнения нейросети в стоматологической анкете. */
   skip?: boolean;
@@ -862,11 +856,8 @@ export interface PublicInvite {
   block_code: string | null;
   block_message: string | null;
   step: QuestionnaireStep | null;
-  /**
-   * Вариант анкеты, снимок в самой анкете. Старые ссылки без поля — `standard`.
-   * Публичный фронт настройки клиники не читает: вариант приходит здесь и в шаге.
-   */
-  dental_form: DentalForm;
+  /** Вариант анкеты: standard | sp12 (снимок ссылки). */
+  dental_form?: DentalForm;
 }
 
 // ---------------------------------------------------------------------------
@@ -882,6 +873,7 @@ export type QuestionnaireProcessingStatus = 'pending' | 'done' | 'failed';
 
 export interface DoctorQuestionnaireListItem {
   id: string;
+  completed_at?: string | null;
   /** YYYY-MM-DD. */
   appointment_date: string | null;
   /** HH:MM — слот из настроек backend. */
@@ -905,6 +897,10 @@ export interface DoctorQuestionnaireListItem {
 export interface DoctorQuestionnaireQuery {
   /** YYYY-MM-DD. Без даты backend берёт «сегодня» в поясе сервера. */
   date?: string;
+  by_completion?: boolean;
+  by_appointment?: boolean;
+  exclude_dental?: boolean;
+  utc_offset_minutes?: number;
   visit_type?: QuestionnaireVisitType;
   /** Ровно четыре символа, иначе 422. */
   code?: string;
@@ -942,9 +938,9 @@ export interface DoctorQuestionnaireStructured {
   clarifications?: DentalClarification[];
   /** Бланк «Анкета о здоровье» с ответами — лист для подписи пациента. */
   paper_form?: DentalPaperForm;
-  /** Вариант sp12: разделы анкеты для карточки врача (нет у `standard`). */
+  /** Вариант sp12: разделы карточки. */
   sp12?: Sp12Structured;
-  /** Вариант sp12: данные печатного бланка; лист рендерит frontend-print. */
+  /** Вариант sp12: данные печатного листа. */
   sp12_paper_form?: Sp12PaperForm;
 }
 
@@ -989,6 +985,251 @@ export interface DentalHealthRow {
   has: boolean | null;
   /** Уточнение пациента; пусто при «нет». */
   detail: string;
+}
+
+export interface DoctorQuestionnaireAnswer {
+  seq: number;
+  step_key: string;
+  kind: string;
+  question_text: string | null;
+  answer_text: string | null;
+  choice: string | null;
+}
+
+export interface DoctorQuestionnaireDetail extends Omit<
+  DoctorQuestionnaireListItem,
+  'processing_status'
+> {
+  /** `dental` — стоматологическая анкета: карточка собрана правилами. */
+  kind?: 'general' | 'dental' | 'gastro';
+  ai_unavailable: boolean;
+  processing_status: QuestionnaireProcessingStatus | null;
+  /** Результат обработки ИИ; `null`, пока обработка не завершилась. */
+  structured: DoctorQuestionnaireStructured | null;
+  /**
+   * «Что доспросить». Формат элемента в контракте не описан (ВЗ-1),
+   * поэтому `unknown` — разбирается в `lib/doctor-questionnaires`.
+   */
+  gaps: unknown[] | null;
+  answers: DoctorQuestionnaireAnswer[];
+}
+
+export interface CreateProtocolFromQuestionnaireRequest {
+  protocol_structure_id: string;
+  protocol_name?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Клиники (super_admin), сотрудники клиники и приглашения — backend
+// schemas/clinic.py, schemas/clinic_admin.py, schemas/invitation.py.
+
+export type ClinicAccessType = 'trial' | 'paid';
+
+/** `dental` — стоматологическая анкета по персональным ссылкам регистратуры. */
+export type ClinicQuestionnaireKind = 'general' | 'dental' | 'mixed';
+
+/** Вариант стоматологической анкеты клиники. */
+export type DentalForm = 'standard' | 'sp12';
+
+/** Статус доступа, который backend вычисляет по типу и дате. */
+export type ClinicAccessStatus = 'trial' | 'paid' | 'expired';
+
+export interface ClinicRead {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  logo_url: string | null;
+  brand_color: string | null;
+  button_color?: string | null;
+  doctors_limit: number;
+  /** `YYYY-MM-DD`. */
+  access_until: string;
+  access_type: ClinicAccessType;
+  questionnaire_kind: ClinicQuestionnaireKind;
+  dental_form?: DentalForm;
+  public_slug: string;
+  access_status_code: ClinicAccessStatus;
+  access_status_label: string;
+  doctors_count: number;
+  created_at: string;
+  updated_at: string | null;
+  deleted_at: string | null;
+}
+
+export interface ClinicCreate {
+  name: string;
+  phone?: string | null;
+  logo_url?: string | null;
+  brand_color?: string | null;
+  button_color?: string | null;
+  doctors_limit?: number;
+  access_until: string;
+  access_type: ClinicAccessType;
+  questionnaire_kind?: ClinicQuestionnaireKind;
+  dental_form?: DentalForm;
+}
+
+export type ClinicPatch = Partial<ClinicCreate>;
+
+export interface SpecializationRead {
+  id: number;
+  code: string | null;
+  name: string;
+}
+
+/**
+ * Клиника текущего пользователя, его роли в ней и публичные ссылки анкеты
+ * пациента (`GET /me/clinic`, routers/clinic_admin.py). Нет активного
+ * членства в клинике — 404.
+ */
+export interface MyClinicRead {
+  is_operator?: boolean;
+  clinic_id: string;
+  clinic_name: string;
+  clinic_public_slug: string;
+  /** `{FRONTEND_PUBLIC_URL}/q/{slug}` — адрес собирает backend. */
+  clinic_public_url: string;
+  /** `dental` — анкета по персональным ссылкам регистратуры. */
+  questionnaire_kind: ClinicQuestionnaireKind;
+  dental_form?: DentalForm;
+  membership_id: string;
+  is_clinic_admin: boolean;
+  is_doctor: boolean;
+  /** `null`, если пользователь не врач. */
+  doctor_public_slug: string | null;
+  doctor_public_url: string | null;
+  specializations: SpecializationRead[];
+}
+
+// ---------------------------------------------------------------------------
+// Анкеты пациентов у регистратуры (админ стоматологической клиники) —
+// backend routers/clinic_questionnaires.py, описание —
+// docs/contracts/clinic-questionnaires.md.
+
+export type RegistryStatus =
+  | 'invited'
+  | 'in_progress'
+  | 'completed'
+  | 'printed'
+  | 'signed';
+
+export interface RegistryQuestionnaireItem {
+  id: string;
+  status: RegistryStatus;
+  patient_last_name: string | null;
+  patient_first_name: string | null;
+  patient_middle_name: string | null;
+  created_at: string;
+  completed_at: string | null;
+  printed_at: string | null;
+  signed_at: string | null;
+  invite_expires_at: string | null;
+}
+
+export interface RegistryQuestionnaireCreated extends RegistryQuestionnaireItem {
+  /** Персональная ссылка; показывается один раз. */
+  url: string;
+}
+
+export interface RegistryQuestionnaireDetail extends RegistryQuestionnaireItem {
+  structured: DoctorQuestionnaireStructured | null;
+  /** `{ section, question }`, как у врача — разбирается в `lib/doctor-questionnaires`. */
+  gaps: unknown[] | null;
+}
+
+export interface RegistryQuestionnaireCreate {
+  last_name: string;
+  first_name: string;
+  middle_name: string | null;
+  birth_date?: string | null;
+}
+
+/** Новые анкеты сверху; фильтры — статус и ФИО. */
+export interface RegistryQuestionnaireQuery {
+  status?: RegistryStatus;
+  name?: string;
+  completed_on?: string;
+  completed_only?: boolean;
+  utc_offset_minutes?: number;
+}
+
+export type ClinicMemberStatus = 'invited' | 'active' | 'deactivated';
+
+/** Сотрудник клиники или ещё не принятое приглашение. */
+export interface ClinicMemberRead {
+  is_operator?: boolean;
+  id: string;
+  kind: 'membership' | 'invitation';
+  status: ClinicMemberStatus;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  middle_name: string | null;
+  photo_url: string | null;
+  is_clinic_admin: boolean;
+  is_doctor: boolean;
+  specializations: SpecializationRead[];
+  public_slug: string | null;
+  public_url: string | null;
+  expires_at: string | null;
+  user_id: string | null;
+}
+
+export interface ClinicMemberPatch {
+  is_operator?: boolean;
+  first_name?: string | null;
+  last_name?: string | null;
+  middle_name?: string | null;
+  photo_url?: string | null;
+  is_clinic_admin?: boolean;
+  is_doctor?: boolean;
+  specialization_ids?: number[];
+}
+
+export interface ClinicMemberInviteCreate {
+  is_operator?: boolean;
+  email: string;
+  is_clinic_admin: boolean;
+  is_doctor: boolean;
+  specialization_ids: number[];
+}
+
+/**
+ * Созданное или повторно отправленное приглашение. `invite_url` содержит
+ * одноразовый токен: его не логируют и не сохраняют.
+ */
+export interface ClinicInvitationCreated {
+  is_operator?: boolean;
+  id: string;
+  clinic_id: string;
+  email: string;
+  is_clinic_admin: boolean;
+  is_doctor: boolean;
+  expires_at: string;
+  invite_url: string;
+  email_sent: boolean;
+  email_error: string | null;
+}
+
+/** Превью приглашения по токену из ссылки (без авторизации). */
+export interface InvitationPreview {
+  is_operator?: boolean;
+  email: string;
+  clinic_name: string;
+  clinic_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  is_clinic_admin: boolean;
+  is_doctor: boolean;
+  expires_at: string;
+}
+
+export interface InvitationAcceptRequest {
+  token: string;
+  password: string;
+  first_name?: string | null;
+  last_name?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1119,258 +1360,4 @@ export interface Sp12PaperForm {
     };
     consent: { text: string; date: string };
   };
-}
-
-export interface DoctorQuestionnaireAnswer {
-  seq: number;
-  step_key: string;
-  kind: string;
-  question_text: string | null;
-  answer_text: string | null;
-  choice: string | null;
-}
-
-export interface DoctorQuestionnaireDetail extends Omit<
-  DoctorQuestionnaireListItem,
-  'processing_status'
-> {
-  /** `dental` — стоматологическая анкета: карточка собрана правилами. */
-  kind?: 'general' | 'dental' | 'gastro';
-  ai_unavailable: boolean;
-  processing_status: QuestionnaireProcessingStatus | null;
-  /** Результат обработки ИИ; `null`, пока обработка не завершилась. */
-  structured: DoctorQuestionnaireStructured | null;
-  /**
-   * «Что доспросить». Формат элемента в контракте не описан (ВЗ-1),
-   * поэтому `unknown` — разбирается в `lib/doctor-questionnaires`.
-   */
-  gaps: unknown[] | null;
-  answers: DoctorQuestionnaireAnswer[];
-}
-
-export interface CreateProtocolFromQuestionnaireRequest {
-  protocol_structure_id: string;
-  protocol_name?: string | null;
-}
-
-// ---------------------------------------------------------------------------
-// Клиники (super_admin), сотрудники клиники и приглашения — backend
-// schemas/clinic.py, schemas/clinic_admin.py, schemas/invitation.py.
-
-export type ClinicAccessType = 'trial' | 'paid';
-
-/** `dental` — стоматологическая анкета по персональным ссылкам регистратуры. */
-export type ClinicQuestionnaireKind = 'general' | 'dental' | 'mixed';
-
-/**
- * Вариант стоматологической анкеты: наша (`standard`) или официальный вкладыш
- * в ф. № 043/у (СП № 12, `sp12`). Аудит варианта в анкете — снимок в момент
- * создания персональной ссылки: старые анкеты без поля трактуются как `standard`.
- */
-export type DentalForm = 'standard' | 'sp12';
-
-/** Статус доступа, который backend вычисляет по типу и дате. */
-export type ClinicAccessStatus = 'trial' | 'paid' | 'expired';
-
-export interface ClinicRead {
-  id: string;
-  name: string;
-  phone: string | null;
-  email: string | null;
-  logo_url: string | null;
-  brand_color: string | null;
-  button_color?: string | null;
-  doctors_limit: number;
-  /** `YYYY-MM-DD`. */
-  access_until: string;
-  access_type: ClinicAccessType;
-  questionnaire_kind: ClinicQuestionnaireKind;
-  /** Вариант стоматологической анкеты; настройка меняется только супер-админом. */
-  dental_form: DentalForm;
-  public_slug: string;
-  access_status_code: ClinicAccessStatus;
-  access_status_label: string;
-  doctors_count: number;
-  created_at: string;
-  updated_at: string | null;
-  deleted_at: string | null;
-}
-
-export interface ClinicCreate {
-  name: string;
-  phone?: string | null;
-  logo_url?: string | null;
-  brand_color?: string | null;
-  button_color?: string | null;
-  doctors_limit?: number;
-  access_until: string;
-  access_type: ClinicAccessType;
-  questionnaire_kind?: ClinicQuestionnaireKind;
-  /** Вариант стоматологической анкеты; default на backend — `standard`. */
-  dental_form?: DentalForm;
-}
-
-export type ClinicPatch = Partial<ClinicCreate>;
-
-export interface SpecializationRead {
-  id: number;
-  code: string | null;
-  name: string;
-}
-
-/**
- * Клиника текущего пользователя, его роли в ней и публичные ссылки анкеты
- * пациента (`GET /me/clinic`, routers/clinic_admin.py). Нет активного
- * членства в клинике — 404.
- */
-export interface MyClinicRead {
-  is_operator?: boolean;
-  clinic_id: string;
-  clinic_name: string;
-  clinic_public_slug: string;
-  /** `{FRONTEND_PUBLIC_URL}/q/{slug}` — адрес собирает backend. */
-  clinic_public_url: string;
-  /** `dental` — анкета по персональным ссылкам регистратуры. */
-  questionnaire_kind: ClinicQuestionnaireKind;
-  /**
-   * Вариант стоматологической анкеты клиники. Регистратура по нему делает
-   * дату рождения обязательной при `sp12` (backend всё равно проверяет).
-   */
-  dental_form: DentalForm;
-  membership_id: string;
-  is_clinic_admin: boolean;
-  is_doctor: boolean;
-  /** `null`, если пользователь не врач. */
-  doctor_public_slug: string | null;
-  doctor_public_url: string | null;
-  specializations: SpecializationRead[];
-}
-
-// ---------------------------------------------------------------------------
-// Анкеты пациентов у регистратуры (админ стоматологической клиники) —
-// backend routers/clinic_questionnaires.py, описание —
-// docs/contracts/clinic-questionnaires.md.
-
-export type RegistryStatus =
-  | 'invited'
-  | 'in_progress'
-  | 'completed'
-  | 'printed'
-  | 'signed';
-
-export interface RegistryQuestionnaireItem {
-  id: string;
-  status: RegistryStatus;
-  patient_last_name: string | null;
-  patient_first_name: string | null;
-  patient_middle_name: string | null;
-  created_at: string;
-  completed_at: string | null;
-  printed_at: string | null;
-  signed_at: string | null;
-  invite_expires_at: string | null;
-}
-
-export interface RegistryQuestionnaireCreated extends RegistryQuestionnaireItem {
-  /** Персональная ссылка; показывается один раз. */
-  url: string;
-}
-
-export interface RegistryQuestionnaireDetail extends RegistryQuestionnaireItem {
-  structured: DoctorQuestionnaireStructured | null;
-  /** `{ section, question }`, как у врача — разбирается в `lib/doctor-questionnaires`. */
-  gaps: unknown[] | null;
-}
-
-export interface RegistryQuestionnaireCreate {
-  last_name: string;
-  first_name: string;
-  middle_name: string | null;
-  birth_date?: string | null;
-}
-
-/** Новые анкеты сверху; фильтры — статус и ФИО. */
-export interface RegistryQuestionnaireQuery {
-  status?: RegistryStatus;
-  name?: string;
-  completed_on?: string;
-  utc_offset_minutes?: number;
-}
-
-export type ClinicMemberStatus = 'invited' | 'active' | 'deactivated';
-
-/** Сотрудник клиники или ещё не принятое приглашение. */
-export interface ClinicMemberRead {
-  is_operator?: boolean;
-  id: string;
-  kind: 'membership' | 'invitation';
-  status: ClinicMemberStatus;
-  email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  middle_name: string | null;
-  photo_url: string | null;
-  is_clinic_admin: boolean;
-  is_doctor: boolean;
-  specializations: SpecializationRead[];
-  public_slug: string | null;
-  public_url: string | null;
-  expires_at: string | null;
-  user_id: string | null;
-}
-
-export interface ClinicMemberPatch {
-  is_operator?: boolean;
-  first_name?: string | null;
-  last_name?: string | null;
-  middle_name?: string | null;
-  photo_url?: string | null;
-  is_clinic_admin?: boolean;
-  is_doctor?: boolean;
-  specialization_ids?: number[];
-}
-
-export interface ClinicMemberInviteCreate {
-  is_operator?: boolean;
-  email: string;
-  is_clinic_admin: boolean;
-  is_doctor: boolean;
-  specialization_ids: number[];
-}
-
-/**
- * Созданное или повторно отправленное приглашение. `invite_url` содержит
- * одноразовый токен: его не логируют и не сохраняют.
- */
-export interface ClinicInvitationCreated {
-  is_operator?: boolean;
-  id: string;
-  clinic_id: string;
-  email: string;
-  is_clinic_admin: boolean;
-  is_doctor: boolean;
-  expires_at: string;
-  invite_url: string;
-  email_sent: boolean;
-  email_error: string | null;
-}
-
-/** Превью приглашения по токену из ссылки (без авторизации). */
-export interface InvitationPreview {
-  is_operator?: boolean;
-  email: string;
-  clinic_name: string;
-  clinic_id: string;
-  first_name: string | null;
-  last_name: string | null;
-  is_clinic_admin: boolean;
-  is_doctor: boolean;
-  expires_at: string;
-}
-
-export interface InvitationAcceptRequest {
-  token: string;
-  password: string;
-  first_name?: string | null;
-  last_name?: string | null;
 }

@@ -616,8 +616,8 @@ div[contenteditable][data-placeholder]:empty:before {
     print-color-adjust: exact;
   }
 
-  /* Вкладыш 043/у (sp12): A5 landscape без полей — поля задаёт сам лист,
-     у него свой @page (локальный style в Sp12PrintSheet). */
+  /* Вкладыш 043/у (sp12): A5 landscape без полей листа; сам @page задаёт
+     локальный style в Sp12PrintSheet. */
   html[data-print-mode='anketa'] [data-print-sp12-sheet] {
     padding: 0;
   }

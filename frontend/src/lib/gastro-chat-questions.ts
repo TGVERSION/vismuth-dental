@@ -15,11 +15,16 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
   | 'pressure'
   | 'pressure_meds'
   | 'diabetes'
+  | 'diabetes_duration'
+  | 'diabetes_meds'
   | 'diabetes_details'
   | 'thyroid'
+  | 'thyroid_disease'
+  | 'thyroid_meds'
   | 'thyroid_details'
   | 'surgery_trauma'
   | 'pregnancy_now'
+  | 'medications_doses'
   | 'allergy_reaction'
   | 'stool_frequency'
   | 'stool_form'
@@ -28,16 +33,17 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
   | 'stool_impurities'
   | 'stool_changes'
   | 'weight_changes'
-  | 'family_history',
+  | 'weight_details'
+  | 'family_history'
+  | 'family_details',
   GastroChatFollowup
 > = {
   pressure: {
-    text: 'Бывает ли у вас повышенное давление?\n\nЭто может быть и давление, которое повышается не каждый день, и ситуация, когда вы уже принимаете таблетки от давления.',
+    text: 'Бывает ли у вас повышенное давление?\n\nЕсли вы принимаете таблетки от давления — ответьте «Да, бывает».',
     choices: [
       { value: 'yes', label: 'Да, бывает' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Повышенное давление',
@@ -46,15 +52,12 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next_by_choice: {
       no: 'diabetes',
       unknown: 'diabetes',
-      prefer_not: 'diabetes',
     },
   },
   pressure_meds: {
-    text: 'Какие препараты вы принимаете от давления?\n\nНапишите название и дозу, если знаете.',
+    text: 'Какие препараты вы принимаете от давления? Напишите название и дозировку.',
     choices: [
       { value: 'none', label: 'Ничего не принимаю' },
-      { value: 'unknown', label: 'Названия не помню' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Препаратов от давления не принимает',
     heading: 'Препараты от давления',
@@ -67,63 +70,83 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'yes', label: 'Да' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Сахарный диабет',
     section: 'chronic_conditions',
-    next: 'diabetes_details',
+    next: 'diabetes_duration',
     next_by_choice: {
       no: 'thyroid',
       unknown: 'thyroid',
-      prefer_not: 'thyroid',
     },
   },
+  diabetes_duration: {
+    text: 'Как давно у вас диабет?',
+    choices: [],
+    heading: 'Диабет: давность',
+    section: 'chronic_conditions',
+    next: 'diabetes_meds',
+  },
+  diabetes_meds: {
+    text: 'Какие препараты или инсулин вы принимаете? С дозировкой.',
+    choices: [],
+    heading: 'Диабет: лечение',
+    section: 'chronic_conditions',
+    next: 'thyroid',
+  },
   diabetes_details: {
-    text: 'Как давно у вас диабет и чем вы его лечите?\n\nСколько лет, какие препараты или инсулин, дозы, если знаете.',
-    choices: [
-      { value: 'unknown', label: 'Названия не помню' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
-    ],
+    text: 'Как давно у вас диабет и какие препараты вы принимаете?',
+    choices: [],
     heading: 'Диабет: давность и лечение',
     section: 'chronic_conditions',
     next: 'thyroid',
   },
   thyroid: {
-    text: 'Есть ли у вас заболевания щитовидной железы?\n\nНапример, увеличение или узлы, пониженная или повышенная функция.',
+    text: 'Есть ли у вас заболевания щитовидной железы?',
     choices: [
       { value: 'yes', label: 'Да' },
       { value: 'no', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Заболевания щитовидной железы',
     section: 'chronic_conditions',
-    next: 'thyroid_details',
+    next: 'thyroid_disease',
     next_by_choice: {
       no: 'chronic',
       unknown: 'chronic',
-      prefer_not: 'chronic',
     },
+  },
+  thyroid_disease: {
+    text: 'Какое заболевание щитовидной железы?',
+    choices: [],
+    heading: 'Щитовидная железа: заболевание',
+    section: 'chronic_conditions',
+    next: 'thyroid_meds',
+  },
+  thyroid_meds: {
+    text: 'Какие препараты вы принимаете? С дозировкой.',
+    choices: [
+      { value: 'no_meds', label: 'Препараты не принимаю' },
+    ],
+    heading: 'Щитовидная железа: лечение',
+    section: 'chronic_conditions',
+    next: 'chronic',
   },
   thyroid_details: {
     text: 'Какое заболевание щитовидной железы и какие препараты вы принимаете?\n\nС дозой, если знаете.',
     choices: [
-      { value: 'unknown', label: 'Название болезни не помню' },
       { value: 'no_meds', label: 'Препараты не принимаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     heading: 'Щитовидная железа: болезнь и лечение',
     section: 'chronic_conditions',
     next: 'chronic',
   },
   surgery_trauma: {
-    text: 'Были ли у вас операции или травмы?\n\nНапишите, какие и примерно когда — можно указать год или ваш возраст тогда. Для гастроэнтеролога важны операции на животе и гинекологические операции, а также травмы.',
+    text: 'Были ли у вас операции или травмы?\n\nНапишите, какие и примерно когда.',
     choices: [
       { value: 'none', label: 'Не было' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Операций и травм не было',
     heading: 'Операции и травмы',
@@ -137,8 +160,6 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
       { value: 'pregnant', label: 'Беременность есть' },
       { value: 'possible', label: 'Возможна' },
       { value: 'no', label: 'Нет' },
-      { value: 'not_applicable', label: 'Не относится ко мне' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     choice_only: true,
     heading: 'Беременность',
@@ -153,11 +174,11 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next: 'stool_frequency',
   },
   stool_frequency: {
-    text: 'Как часто у вас обычно бывает стул?\n\nВыберите подходящий вариант или напишите своими словами, например: раз в три дня или несколько раз в день.',
+    text: 'Как часто у вас обычно бывает стул?',
     choices: [
       {
         value: 'less_daily',
-        label: 'Реже раза в день',
+        label: 'Не каждый день',
       },
       {
         value: 'daily',
@@ -290,14 +311,34 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
     next: 'family_history',
   },
   family_history: {
-    text: 'Известны ли у ваших кровных родственников — родителей, братьев и сестёр, детей — какие-либо из этих болезней?\n\nОнкологические заболевания, инфаркт или инсульт, повышенное давление, диабет, болезни щитовидной железы, рак желудка или кишечника, полипы, болезнь Крона, язвенный колит, целиакия.\n\nЕсли да — напишите, что именно и у кого. Если у родственников были другие серьёзные болезни — тоже напишите. Если ничего не известно — нажмите «Нет».',
+    text: 'Известны ли у ваших кровных родственников — родителей, братьев и сестёр, детей — какие-либо из этих болезней: онкологические заболевания, инфаркт или инсульт, повышенное давление, диабет, болезни щитовидной железы, рак желудка или кишечника, полипы, болезнь Крона, язвенный колит, целиакия?',
     choices: [
       { value: 'none', label: 'Нет' },
       { value: 'unknown', label: 'Не знаю' },
-      { value: 'prefer_not', label: 'Не хочу отвечать' },
     ],
     negative_text: 'Такие заболевания у родственников не известны',
     heading: 'Наследственность',
+    section: 'family_anamnesis',
+    next: 'patient_info',
+  },
+  medications_doses: {
+    text: 'Уточните дозировки: напишите для каждого препарата название и дозировку — через запятую, в формате «название — дозировка». Так дозировка не перепутается с другим лекарством. Если не помните — так и напишите.',
+    choices: [],
+    heading: 'Дозировки препаратов',
+    section: 'medications',
+    next: 'allergy',
+  },
+  weight_details: {
+    text: 'На сколько килограммов изменился вес и за какой срок?',
+    choices: [],
+    heading: 'Изменение веса: подробности',
+    section: 'complaints',
+    next: 'family_history',
+  },
+  family_details: {
+    text: 'У кого из родственников и какое заболевание?',
+    choices: [],
+    heading: 'Наследственность: подробности',
     section: 'family_anamnesis',
     next: 'patient_info',
   },

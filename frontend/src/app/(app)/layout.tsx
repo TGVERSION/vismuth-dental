@@ -1,5 +1,7 @@
 'use client';
 
+import { ManualLink } from '@/components/ManualLink';
+
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter, usePathname } from 'next/navigation';
@@ -11,7 +13,6 @@ import { ClinicAccessGate } from '@/components/clinic-join/ClinicAccessGate';
 import { useMyClinic } from '@/hooks/useMyClinic';
 import { nonClinicalStaff } from '@/lib/clinic-access';
 import { AppNav } from '@/components/AppNav';
-import { ManualLink } from '@/components/ManualLink';
 import { OwnClinicSettings } from '@/components/settings/clinics/OwnClinicSettings';
 
 function WorkingLayout({ children }: { children: React.ReactNode }) {

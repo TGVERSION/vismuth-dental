@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { mainApi, type ClinicRead, type DentalForm } from '@/api';
+import { mainApi, type ClinicRead } from '@/api';
 import { useAuthStore } from '@/store/authStore';
 import { CustomDropdown } from '@/components/CustomDropdown';
 import { ErrorState, Spinner } from '@/components/settings/clinics/fields';
@@ -11,12 +11,10 @@ import { useRegistryDetail, useRegistryList } from '@/hooks/useRegistry';
 import { canUseRegistry } from '@/lib/app-nav';
 import { QuestionnaireFilters } from '@/components/doctor-questionnaires/QuestionnaireFilters';
 import { useQuestionnaireDates } from '@/hooks/useQuestionnaireDates';
-import { toDateInputValue } from '@/lib/questionnaire';
-import { formatDateLabel } from '@/lib/calendar';
 import { NewLinkModal } from './NewLinkModal';
 import { RegistryDetail } from './RegistryDetail';
-import { RegistryList } from './RegistryList';
 import { TestLinksModal } from './TestLinksModal';
+import { CompletedQuestionnaireList } from '@/components/doctor-questionnaires/CompletedQuestionnaireList';
 
 /** Поиск по ФИО уходит на сервер после паузы в наборе, а не на каждую букву. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -88,18 +86,8 @@ export const RegistryScreen = () => {
       ? clinic.clinic_id
       : null;
 
-  /**
-   * Вариант анкеты клиники: у `sp12` дата рождения в ссылке обязательна.
-   * У супер-админа своя клиника не `MyClinicRead`, поэтому берём выбранную
-   * из списка клиник.
-   */
-  const clinicDentalForm: DentalForm = superAdmin
-    ? (clinics.find((item) => item.id === clinicId)?.dental_form ?? 'standard')
-    : (clinic?.dental_form ?? 'standard');
-  const requireBirthDate = clinicDentalForm === 'sp12';
-
   const [name, setName] = useState('');
-  const [date, setDate] = useState(() => toDateInputValue(new Date()));
+  const [date, setDate] = useState('');
   const [utcOffset] = useState(() => -new Date().getTimezoneOffset());
   const [calendarVersion, setCalendarVersion] = useState(0);
   const [isCreating, setIsCreating] = useState(false);
@@ -116,6 +104,7 @@ export const RegistryScreen = () => {
   const searchName = useDebounced(name.trim(), SEARCH_DEBOUNCE_MS);
   const query = useMemo(
     () => ({
+      completed_only: true,
       ...(searchName ? { name: searchName } : {}),
       ...(date ? { completed_on: date, utc_offset_minutes: utcOffset } : {}),
     }),
@@ -177,17 +166,18 @@ export const RegistryScreen = () => {
       const isFiltered = Boolean(searchName || date);
       return (
         <p className="px-4 py-8 text-center text-sm text-gray-500">
-          {isFiltered
-            ? 'Ничего не найдено'
-            : 'Анкет пока нет — создайте ссылку для пациента'}
+          {isFiltered ? 'Ничего не найдено' : 'Заполненных анкет пока нет'}
         </p>
       );
     }
     return (
-      <RegistryList
+      <CompletedQuestionnaireList
         items={list.items}
         selectedId={selectedId}
-        clinicId={superAdmin ? clinicId : undefined}
+        hrefFor={(id) =>
+          `/registry?${new URLSearchParams({ id, ...(superAdmin ? { clinic_id: clinicId } : {}) })}`
+        }
+        utcOffsetMinutes={utcOffset}
       />
     );
   };
@@ -268,10 +258,13 @@ export const RegistryScreen = () => {
           type="button"
           aria-haspopup="dialog"
           onClick={() => setIsCreating(true)}
-          className="vismuth-button vismuth-button--secondary w-full shrink-0"
+          className="vismuth-button w-full shrink-0 bg-white! hover:bg-[var(--ui-color-blue-50)]!"
+          data-variant="ghost"
+          data-size="l"
         >
-          Новая ссылка
+          Новая ссылка для пациента
         </button>
+
         {testClinic && (
           <button
             type="button"
@@ -290,15 +283,13 @@ export const RegistryScreen = () => {
             date={date}
             onDateChange={setDate}
             dateLabel="Дата заполнения"
+            searchLabel="ФИО пациента"
             onClearDate={() => setDate('')}
             markedDates={markedDates}
           />
         </div>
 
         <div className="custom-scrollbar mt-6 min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-          <h2 className="px-0 py-[var(--ui-space-8)] text-[length:var(--ui-font-size-14)] font-medium">
-            {date ? formatDateLabel(date) : 'Все даты'}
-          </h2>
           {renderList()}
         </div>
       </aside>
@@ -319,14 +310,7 @@ export const RegistryScreen = () => {
       {isCreating ? (
         <NewLinkModal
           clinicId={clinicId}
-          requireBirthDate={requireBirthDate}
           onClose={() => setIsCreating(false)}
-          onCreated={(created) => {
-            setDate('');
-            setCalendarVersion((version) => version + 1);
-            list.reload();
-            select(created.id);
-          }}
         />
       ) : null}
     </>

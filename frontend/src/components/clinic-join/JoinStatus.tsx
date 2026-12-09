@@ -1,9 +1,10 @@
 'use client';
+
+import { ManualLink } from '@/components/ManualLink';
 import { useCallback, useEffect, useState } from 'react';
 import { clinicJoinApi, type JoinState } from '@/api/clinic-join-api';
 import { joinStatusLabel } from '@/lib/clinic-access';
 import { useAuth } from '@/hooks/useAuth';
-import { ManualLink } from '@/components/ManualLink';
 export function JoinStatus({ onAllowed }: { onAllowed?: () => void }) {
   const [state, setState] = useState<JoinState | null>(null);
   const [error, setError] = useState('');

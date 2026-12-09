@@ -826,9 +826,15 @@ describe('estimateProgress', () => {
     expect(estimateProgress(4, false)).toBe(0.5);
   });
 
+  it('учитывает ожидаемое число шагов из дескриптора', () => {
+    expect(estimateProgress(5, false, 20)).toBe(0.25);
+    expect(estimateProgress(10, false, 20)).toBe(0.5);
+    expect(estimateProgress(19, false, 20)).toBe(0.95);
+  });
+
   it('до завершения не доходит до единицы', () => {
     expect(estimateProgress(8, false)).toBe(0.95);
-    expect(estimateProgress(20, false)).toBe(0.95);
+    expect(estimateProgress(30, false, 20)).toBe(0.95);
   });
 
   it('на завершении даёт единицу', () => {

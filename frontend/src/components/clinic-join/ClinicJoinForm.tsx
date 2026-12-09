@@ -1,4 +1,6 @@
 'use client';
+
+import { ManualLink } from '@/components/ManualLink';
 import type { MembershipRole } from '@/api/user-membership-api';
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -9,7 +11,6 @@ import { useAuthStore } from '@/store/authStore';
 import { PASSWORD_MIN_LENGTH } from '@/lib/clinics';
 import { CustomDropdown } from '@/components/CustomDropdown';
 import { Checkbox } from '@/components/Checkbox';
-import { ManualLink } from '@/components/ManualLink';
 const input = 'vismuth-input mt-1 w-full';
 const registrationSpecializationCodes = new Set(['gastroenterologist', 'dentist']);
 export function ClinicJoinForm({ token }: { token: string }) {

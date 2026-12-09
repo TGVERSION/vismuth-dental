@@ -6,14 +6,18 @@ import { mainApi, type RegistryQuestionnaireDetail } from '@/api';
 import { DentalCardBody } from '@/components/registry/DentalCardBody';
 import { AnketaPrintSheet } from '@/components/registry/AnketaPrintSheet';
 import { Sp12PrintSheet } from '@/components/registry/Sp12PrintSheet';
-import { printSheet } from '@/lib/registry-print';
+import { printSheet, sp12PrintSheet } from '@/lib/registry-print';
 import {
   buildSections,
   formatAppointmentTime,
+  gapQuestions,
+  isQuestionnaireReady,
   patientName,
   visitTypeLabel,
 } from '@/lib/doctor-questionnaires';
 import { QuestionnaireSection } from '@/components/doctor-questionnaires/QuestionnaireSection';
+import { QuestionnaireQuestions } from '@/components/dental-card/DentalCardParts';
+import { FloatingQuestionnaire } from '@/components/doctor-questionnaires/FloatingQuestionnaire';
 import {
   GastroDoctorHighlights,
   GastroDoctorHistory,
@@ -22,13 +26,14 @@ import {
 export function CompletedDetail({
   data,
   onChanged,
+  doctorView = false,
 }: {
   data: Detail;
   onChanged: () => void;
+  doctorView?: boolean;
 }) {
   const [printing, setPrinting] = useState(false),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [error, setError] = useState('');
   const dental: RegistryQuestionnaireDetail = {
     ...data,
     status: data.signed_at
@@ -41,6 +46,7 @@ export function CompletedDetail({
     patient_last_name: data.patient_last_name ?? null,
   };
   const sheet = data.kind === 'dental' ? printSheet(dental) : null;
+  const sp12 = data.kind === 'dental' ? sp12PrintSheet(dental) : null;
   useEffect(() => {
     const done = () => {
       if (document.documentElement.getAttribute('data-print-mode') !== 'anketa')
@@ -58,65 +64,59 @@ export function CompletedDetail({
       document.documentElement.removeAttribute('data-print-mode');
     };
   }, [data.clinic_id, data.id, onChanged]);
-  const signed = async () => {
-    setBusy(true);
-    try {
-      await mainApi.clinicQuestionnaires.markSigned(data.clinic_id, data.id);
-      onChanged();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось отметить подпись');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <article className="space-y-9">
       <header className="space-y-3">
-        <div className="flex flex-wrap items-baseline gap-3 text-[#6C757D] lg:gap-9">
-          <span className="shrink-0 text-[20px]">
-            {formatAppointmentTime(data.appointment_time)}
-          </span>
+        <div className="flex flex-wrap items-center gap-3 text-[#6C757D]">
+          {doctorView && isQuestionnaireReady(data) && (
+            <FloatingQuestionnaire questionnaire={data} />
+          )}
+          {(sheet || sp12) && (
+            <button
+              type="button"
+              className="vismuth-button vismuth-button--secondary"
+              data-size="s"
+              onClick={() => {
+                flushSync(() => setPrinting(true));
+                document.documentElement.setAttribute(
+                  'data-print-mode',
+                  'anketa',
+                );
+                window.print();
+              }}
+            >
+              Распечатать
+            </button>
+          )}
+          {data.kind !== 'dental' && (
+            <span className="shrink-0 text-[20px]">
+              {formatAppointmentTime(data.appointment_time)}
+            </span>
+          )}
           <h2 className="min-w-0 flex-1 truncate text-[20px]">
             {data.code}
             {data.code && ' · '}
             {patientName(data) || 'Пациент'}
           </h2>
+          {data.kind === 'dental' && data.appointment_time && (
+            <span className="shrink-0 text-[20px]">
+              {formatAppointmentTime(data.appointment_time)}
+            </span>
+          )}
           <span className="shrink-0 text-[14px]">
             {visitTypeLabel(data.visit_type)}
           </span>
         </div>
-        <p className="text-sm text-[#8B8B8B]">
-          {data.clinic_name} ·{' '}
-          {data.completed_at
-            ? new Date(data.completed_at).toLocaleString('ru-RU')
-            : ''}
-        </p>
+        {!doctorView && (
+          <p className="text-sm text-[#8B8B8B]">
+            {data.clinic_name} ·{' '}
+            {data.completed_at
+              ? new Date(data.completed_at).toLocaleString('ru-RU')
+              : ''}
+          </p>
+        )}
       </header>
-      {sheet && (
-        <div className="flex flex-wrap gap-4">
-          <button
-            className="vismuth-button vismuth-button--secondary"
-            onClick={() => {
-              flushSync(() => setPrinting(true));
-              document.documentElement.setAttribute(
-                'data-print-mode',
-                'anketa',
-              );
-              window.print();
-            }}
-          >
-            Печать
-          </button>
-          <button
-            disabled={busy || !!data.signed_at}
-            className="vismuth-button vismuth-button--secondary"
-            onClick={() => void signed()}
-          >
-            {data.signed_at ? 'Подписана' : 'Отметить подписанной'}
-          </button>
-        </div>
-      )}
-      {sheet?.continuation.length ? (
+      {sheet?.continuation.length || sp12?.continuation.length ? (
         <p className="rounded-xl bg-amber-50 p-3 text-sm">
           Длинные ответы будут полностью напечатаны на листах продолжения.
           Подпишите все листы.
@@ -137,6 +137,7 @@ export function CompletedDetail({
           {buildSections(data).map((s) => (
             <QuestionnaireSection key={s.key} section={s} />
           ))}
+          <QuestionnaireQuestions questions={gapQuestions(data.gaps)} />
           {data.kind === 'gastro' && data.structured && (
             <>
               <GastroDoctorHistory structured={data.structured} />
@@ -145,28 +146,11 @@ export function CompletedDetail({
           )}
         </>
       )}
-      <details>
-        <summary className="cursor-pointer text-[var(--ui-color-blue-600)]">
-          Сохранённые ответы
-        </summary>
-        <dl className="mt-4 space-y-4">
-          {data.answers.map((a, i) => (
-            <div key={i}>
-              <dt className="font-medium">{a.question_text || a.step_key}</dt>
-              <dd className="whitespace-pre-wrap break-words">
-                {a.answer_text || a.choice || 'Ответ не сообщён'}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-      {printing &&
-        sheet &&
-        (sheet.kind === 'sp12' ? (
-          <Sp12PrintSheet sheet={sheet} />
-        ) : (
-          <AnketaPrintSheet sheet={sheet} />
-        ))}
+      {printing && sp12 ? (
+        <Sp12PrintSheet sheet={sp12} />
+      ) : printing && sheet ? (
+        <AnketaPrintSheet sheet={sheet} />
+      ) : null}
     </article>
   );
 }

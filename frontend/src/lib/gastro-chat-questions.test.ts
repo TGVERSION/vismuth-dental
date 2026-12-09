@@ -23,7 +23,7 @@ describe('быстрые ответы отдельных вопросов о с�
       } as QuestionnaireStep;
       const prompt = chatPrompt(step);
       expect(prompt.input).toBe('text');
-      expect(prompt.text).toContain('\n\n');
+      expect(prompt.text).toBe(question.text);
       for (const option of step.choices ?? []) {
         expect(prompt.chips).toContainEqual({ kind: 'choice', ...option });
         const action = { type: 'choice' as const, value: option.value };

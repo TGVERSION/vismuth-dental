@@ -1,12 +1,13 @@
 'use client';
 
+import { ManualLink } from '@/components/ManualLink';
+
 import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { LoginRequest, mainApi } from '@/api';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/hooks/useAuth';
 import { handleClickEmail } from '@/hooks/openEmail';
-import { ManualLink } from '@/components/ManualLink';
 type AuthMode = 'login' | 'register' | 'verify';
 export default function AuthForms() {
   const { handleLogin, handleRegister, handleConfirmRegistration } = useAuth();

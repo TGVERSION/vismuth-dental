@@ -13,7 +13,6 @@ import {
   sp12ValueText,
   toggleSp12DetailMulti,
   toggleSp12Multi,
-  visibleSp12Details,
   type Sp12Draft,
   type Sp12Problem,
 } from '@/lib/sp12-questionnaire';
@@ -108,13 +107,28 @@ export const Sp12FieldControl = ({
   const errorId = `sp12-problem-${field.key}`;
   const valueText = sp12ValueText(draft, field.key);
   const selected = sp12ValueStrings(draft, field.key);
-  const details = visibleSp12Details(field, draft);
   const maxLength = Math.min(
     SP12_TEXT_MAX_LENGTH,
     field.text?.max_length ?? SP12_TEXT_MAX_LENGTH,
   );
   const numeric = field.numeric;
   const describedBy = problem ? errorId : undefined;
+
+  /** Вложенное уточнение — сразу под своим вариантом, а не в конце списка. */
+  const renderDetail = (value: string) => {
+    if (!selected.includes(value)) return null;
+    const option = (field.options ?? []).find((item) => item.value === value);
+    if (!option?.detail) return null;
+    return (
+      <Sp12DetailField
+        key={option.detail.key}
+        detail={option.detail}
+        draft={draft}
+        disabled={disabled}
+        setDraft={setDraft}
+      />
+    );
+  };
 
   return (
     <fieldset
@@ -146,6 +160,7 @@ export const Sp12FieldControl = ({
                 : chooseSp12Single(current, field, value),
             )
           }
+          renderDetail={renderDetail}
         />
       ) : null}
 
@@ -228,16 +243,6 @@ export const Sp12FieldControl = ({
           className={FIELD_INPUT_CLASS}
         />
       ) : null}
-
-      {details.map((detail) => (
-        <Sp12DetailField
-          key={detail.key}
-          detail={detail}
-          draft={draft}
-          disabled={disabled}
-          setDraft={setDraft}
-        />
-      ))}
 
       {problem ? (
         <p

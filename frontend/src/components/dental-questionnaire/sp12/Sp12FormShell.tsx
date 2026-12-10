@@ -136,17 +136,7 @@ export const Sp12FormShell = ({
         </div>
 
         {percent !== null ? (
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <ChatProgress value={percent / 100} />
-            </div>
-            <p
-              className="w-11 shrink-0 text-right text-[length:var(--ui-font-size-13)] tabular-nums text-[var(--q-muted)]"
-              aria-label={`Заполнено ${percent}%`}
-            >
-              {percent}%
-            </p>
-          </div>
+          <ChatProgress value={percent / 100} />
         ) : null}
       </header>
 

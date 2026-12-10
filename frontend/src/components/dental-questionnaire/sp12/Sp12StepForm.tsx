@@ -15,6 +15,9 @@ import {
 import { useSp12Draft } from '@/hooks/useSp12Draft';
 import { DentalButton, DentalError } from '../DentalShell';
 import { Sp12FieldControl } from './Sp12Field';
+import { Sp12ExamYear } from './Sp12ExamYear';
+import { Sp12Lifestyle } from './Sp12Lifestyle';
+import { Sp12MedsStart } from './Sp12MedsStart';
 
 interface Props {
   step: QuestionnaireStep;
@@ -46,6 +49,10 @@ export const Sp12StepForm = ({
   const canSubmit = sp12CanSubmit(fields, draft);
   const label = sp12SubmitLabel(step);
   const patient = sp12Patient(step);
+  const patientName = patient ? sp12PatientName(patient) : '';
+  const hasPatientCard = Boolean(
+    patient && (patientName || patient.birth_date),
+  );
 
   const handleNext = () => {
     if (!restored || !canSubmit || isSubmitting) return;
@@ -60,9 +67,9 @@ export const Sp12StepForm = ({
         </p>
       ) : null}
       {/* Карточка пациента из ссылки: ФИО и дата рождения не редактируются. */}
-      {step.step_key === 'sp12_about' && patient ? (
+      {step.step_key === 'sp12_about' && patient && hasPatientCard ? (
         <div className="rounded-2xl bg-[var(--q-surface)] px-4 py-3 text-sm">
-          <p className="font-medium">{sp12PatientName(patient)}</p>
+          <p className="font-medium">{patientName}</p>
           {patient.birth_date ? (
             <p className="mt-1 text-[var(--q-muted)]">
               Дата рождения: {sp12FormatDate(patient.birth_date)}
@@ -70,21 +77,44 @@ export const Sp12StepForm = ({
           ) : null}
         </div>
       ) : null}
-      {visible.map((field) => {
-        const problem = sp12FieldProblem(field, draft);
-        return (
-          // Пустые обязательные поля не ругаются заранее: кнопка «Далее»
-          // просто неактивна. Показываем только неверные значения (число, дата).
-          <Sp12FieldControl
-            key={field.key}
-            field={field}
-            draft={draft}
-            problem={problem && problem.kind !== 'empty' ? problem : null}
-            disabled={isSubmitting || !restored}
-            setDraft={setDraft}
-          />
-        );
-      })}
+      {step.step_key === 'sp12_exam_year' ? (
+        <Sp12ExamYear
+          fields={fields}
+          draft={draft}
+          setDraft={setDraft}
+          disabled={isSubmitting || !restored}
+        />
+      ) : step.step_key === 'sp12_meds_1' ? (
+        <Sp12MedsStart
+          fields={fields}
+          draft={draft}
+          setDraft={setDraft}
+          disabled={isSubmitting || !restored}
+        />
+      ) : step.step_key === 'sp12_lifestyle' ? (
+        <Sp12Lifestyle
+          step={step}
+          draft={draft}
+          setDraft={setDraft}
+          disabled={isSubmitting || !restored}
+        />
+      ) : (
+        visible.map((field) => {
+          const problem = sp12FieldProblem(field, draft);
+          return (
+            // Пустые обязательные поля не ругаются заранее: кнопка «Далее»
+            // просто неактивна. Показываем только неверные значения (число, дата).
+            <Sp12FieldControl
+              key={field.key}
+              field={field}
+              draft={draft}
+              problem={problem && problem.kind !== 'empty' ? problem : null}
+              disabled={isSubmitting || !restored}
+              setDraft={setDraft}
+            />
+          );
+        })
+      )}
     </>
   );
 

@@ -102,6 +102,7 @@ def test_sp12_invite_snapshots_form_step_and_birth_date(monkeypatch):
         "fields": {"birth_date": "1980-02-03"},
         "completed_steps": [],
         "revision": 0,
+        "patient_name_known": True,
     }
     assert db.added == [questionnaire]
 

@@ -149,6 +149,26 @@ function ClinicPatientLinkGenerator({ clinicId, onPrint, compact }: Props) {
         </button>
       </div>
     );
+  if (!links.clinic_public_url && links.dental_public_url)
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-gray-500">
+          У клиники включена общая ссылка на стоматологическую анкету: пациент
+          сам вводит ФИО и дату рождения на первом экране.
+        </p>
+        <LinkQrCard
+          item={{
+            kind: 'clinic',
+            title: 'Общая ссылка на стоматологию',
+            description: 'Бессрочная ссылка',
+            url: links.dental_public_url,
+            qrText: normalizeQrUrl(links.dental_public_url),
+            fileName: 'vismuth-qr-dental.png',
+          }}
+          onPrint={onPrint}
+        />
+      </div>
+    );
   if (!links.clinic_public_url)
     return (
       <p className="text-sm text-gray-500">
@@ -223,38 +243,44 @@ function ClinicPatientLinkGenerator({ clinicId, onPrint, compact }: Props) {
 
   if (compact) {
     return (
-      <div className="mt-3 space-y-3">
+      <div className="mt-1 space-y-3">
         <form
           onSubmit={(event) => {
             event.preventDefault();
             void create();
           }}
-          className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(13rem,auto)_8rem]"
+          className="flex flex-col gap-4"
         >
-          {doctorControl}
-          <DateField
-            value={date}
-            onChange={(value) => update(setDate, value)}
-            timePicker={{
-              value: time,
-              onChange: (nextDate, nextTime) => {
-                setDate(nextDate);
-                setTime(nextTime);
-                setUrl('');
-                setError('');
-              },
-            }}
-            disabled={busy}
-            min={today}
-            max={toDateInputValue(horizon)}
-            placeholder="Дата и время приёма"
-            popoverAlign="left"
-            aria-label="Дата и время приёма для ссылки"
-          />
+          <label className="block space-y-2">
+            <span className="text-sm">Врач</span>
+            {doctorControl}
+          </label>
+          <label className="block space-y-2">
+            <span className="text-sm">Дата и время приёма</span>
+            <DateField
+              value={date}
+              onChange={(value) => update(setDate, value)}
+              timePicker={{
+                value: time,
+                onChange: (nextDate, nextTime) => {
+                  setDate(nextDate);
+                  setTime(nextTime);
+                  setUrl('');
+                  setError('');
+                },
+              }}
+              disabled={busy}
+              min={today}
+              max={toDateInputValue(horizon)}
+              placeholder="Не указано"
+              popoverAlign="left"
+              aria-label="Дата и время приёма для ссылки"
+            />
+          </label>
           <button
             type="submit"
-            className="vismuth-button whitespace-nowrap"
-            data-size="s"
+            className="vismuth-button w-full"
+            data-size="m"
             disabled={busy}
           >
             {busy ? 'Создаём…' : 'Создать ссылку'}

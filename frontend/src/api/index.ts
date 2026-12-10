@@ -688,6 +688,8 @@ export interface PublicLink {
   block_message: string | null;
   /** ВЗ-7: backend пока не присылает. undefined — согласие не показывается. */
   consent_required?: boolean;
+  /** Общая ссылка sp12: вариант анкеты, которую открывает пациент. */
+  dental_form?: DentalForm;
 }
 
 export interface QuestionnaireChoice {

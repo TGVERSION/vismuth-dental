@@ -124,3 +124,32 @@ def test_general_start_remains_available_with_mixed_directions(monkeypatch, kind
     assert questionnaire.doctor_membership_id == (membership.id if membership else None)
     assert public.resolve_initial_step.await_args.kwargs["doctor_preselected"] is doctor_link
     db.commit.assert_awaited_once()
+
+
+def test_dental_general_link_resolves_only_for_sp12(monkeypatch):
+    async def sp12_clinic(db, slug):
+        assert slug == "clinic"
+        return SimpleNamespace(questionnaire_kind="dental", dental_form="sp12",
+                               public_slug="clinic"), None
+
+    monkeypatch.setattr(public, "_resolve_slug", sp12_clinic)
+    clinic, membership, general = asyncio.run(public._resolve_link(AsyncMock(), "d.clinic"))
+    assert general is True and membership is None
+
+    async def standard_clinic(db, slug):
+        return SimpleNamespace(questionnaire_kind="dental", dental_form="standard",
+                               public_slug="clinic"), None
+
+    monkeypatch.setattr(public, "_resolve_slug", standard_clinic)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(public._resolve_link(AsyncMock(), "d.clinic"))
+    assert error.value.status_code == 404
+
+    async def doctor_of_sp12(db, slug):
+        return SimpleNamespace(questionnaire_kind="dental", dental_form="sp12",
+                               public_slug="clinic"), SimpleNamespace(id=uuid4())
+
+    monkeypatch.setattr(public, "_resolve_slug", doctor_of_sp12)
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(public._resolve_link(AsyncMock(), "d.clinic"))
+    assert error.value.status_code == 404

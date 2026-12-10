@@ -6,7 +6,7 @@ import { ApiError } from '@/api/base-client';
 import { completedApi } from '@/api/completed-api';
 import { ModalShell } from '@/components/settings/clinics/ModalShell';
 import { DateField } from '@/components/DateField';
-import { INPUT_CLASS } from '@/components/settings/clinics/fields';
+import { FieldRow, INPUT_CLASS } from '@/components/settings/clinics/fields';
 import { PatientLinkResult } from '@/components/doctor-questionnaires/PatientLinkResult';
 import { LinkQrCard } from '@/components/doctor-questionnaires/LinkQrCard';
 import { QrPrintSheet } from '@/components/doctor-questionnaires/QrPrintSheet';
@@ -95,24 +95,22 @@ export const NewLinkModal = ({ clinicId, onClose }: NewLinkModalProps) => {
   return (
     <ModalShell
       title="Создание ссылки пациенту"
-      layout="wide-top"
       onClose={onClose}
       closeDisabled={isSaving}
       dismissDisabled={Boolean(url)}
     >
-      <div className="custom-scrollbar -mx-2 max-h-[70dvh] overflow-y-auto px-2">
-        <form
-          onSubmit={handleSubmit}
-          className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,auto)_8rem]"
-        >
-          <div className="min-w-0">
+      <div className="custom-scrollbar -mx-2 max-h-[75dvh] overflow-y-auto px-2">
+        <form onSubmit={handleSubmit} className="mt-1 flex flex-col gap-4">
+          <FieldRow
+            label="ФИО пациента"
+            htmlFor="new-link-name"
+            error={nameError}
+          >
             <input
+              id="new-link-name"
               className={`${INPUT_CLASS} ${fieldFillClass(fullName)}`}
-              aria-label="ФИО пациента"
-              aria-invalid={Boolean(nameError)}
-              aria-describedby={nameError ? 'new-link-name-error' : undefined}
-              placeholder="ФИО пациента"
               autoComplete="off"
+              placeholder="Фамилия, имя, отчество"
               value={fullName}
               onChange={(event) => {
                 setFullName(event.target.value);
@@ -122,46 +120,36 @@ export const NewLinkModal = ({ clinicId, onClose }: NewLinkModalProps) => {
               disabled={isSaving}
               autoFocus
             />
-            {nameError && (
-              <p
-                id="new-link-name-error"
-                role="alert"
-                className="mt-1 text-xs text-[var(--ui-color-red-600)]"
-              >
-                {nameError}
-              </p>
-            )}
-          </div>
-          <DateField
-            birthDate={{ autoComplete: 'off' }}
-            aria-label="Дата рождения"
-            placeholder="Дата рождения"
-            value={birthDate}
-            onChange={setBirthDate}
-            max={toDateInputValue(new Date())}
-            disabled={isSaving}
-          />
+          </FieldRow>
+          <FieldRow
+            label="Дата рождения"
+            htmlFor="new-link-birth"
+            hint="Нужна для шапки анкеты и печати"
+          >
+            <DateField
+              id="new-link-birth"
+              birthDate={{ autoComplete: 'off' }}
+              placeholder="ДД.ММ.ГГГГ"
+              value={birthDate}
+              onChange={setBirthDate}
+              max={toDateInputValue(new Date())}
+              disabled={isSaving}
+            />
+          </FieldRow>
           <button
             type="submit"
-            className="vismuth-button whitespace-nowrap"
-            data-size="s"
+            className="vismuth-button w-full"
+            data-size="m"
             disabled={isSaving}
           >
             {isSaving ? 'Создаём…' : 'Создать ссылку'}
           </button>
           {serverError && (
-            <p
-              role="alert"
-              className="text-sm text-[var(--ui-color-red-600)] sm:col-span-3"
-            >
+            <p role="alert" className="text-sm text-[var(--ui-color-red-600)]">
               {serverError}
             </p>
           )}
-          {url && (
-            <div className="min-w-0 sm:col-span-3">
-              <PatientLinkResult key={url} url={url} />
-            </div>
-          )}
+          {url && <PatientLinkResult key={url} url={url} />}
         </form>
         {clinicUrl && (
           <div className="mt-6">

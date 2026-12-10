@@ -28,6 +28,10 @@ class PublicLinkResponse(BaseModel):
     brand_color: Optional[str] = None
     button_color: Optional[str] = None
     clinic_public_slug: str
+    dental_form: Optional[str] = Field(
+        default=None,
+        description="Вариант стоматологической анкеты для общей ссылки dental-клиники.",
+    )
     doctor: Optional[PublicLinkDoctor] = None
     doctors: list[PublicLinkDoctor] = Field(default_factory=list)
     blocked: bool = Field(

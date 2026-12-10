@@ -83,7 +83,6 @@ export const LinksQrModal = ({ onClose }: LinksQrModalProps) => {
   return (
     <ModalShell
       title="Создание ссылки пациенту"
-      layout="wide-top"
       onClose={onClose}
     >
       {/* Своя прокрутка: ModalShell высоту не ограничивает, а две карточки

@@ -45,11 +45,15 @@ from ..services.questionnaire_limits import (
 from ..services.questionnaire_invites import find_by_invite_token, is_invite_expired
 from ..services.questionnaire_process import schedule_processing
 from ..services.gastro_questionnaire import run_gastro_clarification
+from ..services.dental_sp12.flow import Sp12Answers
+from ..services.dental_sp12.questions import STEP_PATIENT
 
 router = APIRouter(prefix="/public", tags=["public-questionnaire"])
 
 
 INVITE_ONLY = "invite_only"
+# Общая ссылка стоматологической анкеты варианта sp12: /q/d.{slug}.
+DENTAL_SLUG_PREFIX = "d."
 
 
 def _invite_only_message(clinic: Clinic) -> str:
@@ -147,8 +151,24 @@ async def _resolve_slug(
     return clinic, membership
 
 
-async def _doctor_payload(
+async def _resolve_link(
     db: AsyncSession,
+    slug: str,
+) -> tuple[Clinic, ClinicMembership | None, bool]:
+    """Резолвит ссылку; `d.{slug}` — общая ссылка sp12-стоматологии."""
+    general_dental = slug.startswith(DENTAL_SLUG_PREFIX)
+    base_slug = slug[len(DENTAL_SLUG_PREFIX):] if general_dental else slug
+    clinic, membership = await _resolve_slug(db, base_slug)
+    if general_dental and (
+        membership is not None
+        or clinic.questionnaire_kind not in {"dental", "mixed"}
+        or getattr(clinic, "dental_form", "standard") != "sp12"
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    return clinic, membership, general_dental
+
+
+async def _doctor_payload(    db: AsyncSession,
     membership: ClinicMembership,
 ) -> PublicLinkDoctor:
     user_result = await db.execute(
@@ -185,7 +205,7 @@ async def get_public_link(
     slug: str,
     db: AsyncSession = Depends(get_db),
 ) -> PublicLinkResponse:
-    clinic, membership = await _resolve_slug(db, slug)
+    clinic, membership, general_dental = await _resolve_link(db, slug)
     status_code, _ = compute_access_status(clinic.access_until, clinic.access_type)
 
     doctors_raw = await list_active_doctors(db, clinic.id)
@@ -202,7 +222,7 @@ async def get_public_link(
         for d in doctors_raw
     ]
 
-    if clinic.questionnaire_kind == "dental":
+    if clinic.questionnaire_kind == "dental" and not general_dental:
         return PublicLinkResponse(
             link_type="doctor" if membership else "clinic",
             clinic_id=clinic.id,
@@ -295,6 +315,7 @@ async def get_public_link(
         button_color=getattr(clinic, "button_color", None),
         clinic_public_slug=clinic.public_slug,
         doctors=doctors,
+        dental_form="sp12" if general_dental else None,
     )
 
 
@@ -324,13 +345,13 @@ async def create_questionnaire(
             detail="X-Device-Id header required",
         )
 
-    clinic, membership = await _resolve_slug(db, payload.slug)
+    clinic, membership, general_dental = await _resolve_link(db, payload.slug)
     context = await load_appointment(db, payload.slug)
     if context:
         validate_appointment_date(context.appointment_date)
         if context.doctor_membership_id and payload.doctor_membership_id not in {None, context.doctor_membership_id}:
             raise HTTPException(409, 'Врач задан в ссылке')
-    if clinic.questionnaire_kind == "dental":
+    if clinic.questionnaire_kind == "dental" and not general_dental:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": INVITE_ONLY, "message": _invite_only_message(clinic)},
@@ -339,6 +360,31 @@ async def create_questionnaire(
     await check_clinic_daily_limit(db, clinic)
     await check_device_limit(x_device_id)
     await check_ip_limit(_client_ip(request))
+
+    if general_dental:
+        # Общая ссылка sp12: пациент сам вводит ФИО и дату рождения на первом
+        # шаге, остальное ведёт обычный сценарий вкладыша.
+        raw_token = secrets.token_urlsafe(32)
+        questionnaire = Questionnaire(
+            clinic_id=clinic.id,
+            kind="dental",
+            dental_form="sp12",
+            status="in_progress",
+            current_step=STEP_PATIENT,
+            session_token_hash=hash_session_token(raw_token),
+            device_id_hash=hash_device_id(x_device_id),
+            ip_hash=hash_ip(_client_ip(request)),
+            dental_answers=Sp12Answers(patient_name_known=False).model_dump(),
+        )
+        db.add(questionnaire)
+        await db.commit()
+        await db.refresh(questionnaire)
+        descriptor = await build_step_descriptor(db, questionnaire)
+        return QuestionnaireCreateResponse(
+            id=questionnaire.id,
+            token=raw_token,
+            step=_step_response(descriptor),
+        )
 
     doctor_membership = membership
     if payload.doctor_membership_id is not None:

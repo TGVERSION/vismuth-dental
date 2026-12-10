@@ -535,3 +535,33 @@ def test_removed_detail_is_cleared_from_answers_and_print():
     )
     assert source["detail"] == ""
     assert source["selected"] is False
+
+
+def test_public_link_starts_with_patient_step_then_official_flow():
+    """Общая ссылка: сначала ФИО и дата рождения, затем вкладыш."""
+    q = questionnaire(
+        current_step="sp12_patient",
+        dental_answers={
+            "variant": "sp12", "version": 1, "fields": {}, "completed_steps": [],
+            "revision": 0, "patient_name_known": False,
+        },
+    )
+    assert sp12_route(sp12_answers(q))[0] == "sp12_patient"
+
+    submit(q, "sp12_patient", {
+        "patient_last_name": "Петров", "patient_first_name": "Иван",
+        "patient_middle_name": "Сергеевич", "birth_date": "1990-01-01",
+    })
+
+    saved = sp12_answers(q)
+    assert saved.patient_name_known is True
+    assert saved.fields["birth_date"] == "1990-01-01"
+    assert q.patient_last_name == "Петров"
+    assert q.patient_first_name == "Иван"
+    assert q.current_step == "sp12_about"
+    assert "sp12_patient" not in sp12_route(saved)
+
+    walk(q)
+    patient = q.structured["sp12_paper_form"]["patient"]
+    assert patient["last_name"] == "Петров"
+    assert patient["birth_date"] == "1990-01-01"

@@ -30,6 +30,7 @@ from .questions import (
     STEP_ALLERGY,
     STEP_CONFIRM,
     STEP_DONE,
+    STEP_PATIENT,
     STEPS,
     Detail,
     Field,
@@ -65,6 +66,7 @@ class Sp12Answers(BaseModel):
     fields: dict[str, Any] = PydanticField(default_factory=dict)
     completed_steps: list[str] = PydanticField(default_factory=list)
     revision: int = 0
+    patient_name_known: bool = True
 
 
 def sp12_answers(questionnaire: Any) -> Sp12Answers:
@@ -85,12 +87,14 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
             revision = int(raw.get("revision") or 0)
         except (TypeError, ValueError):
             revision = 0
-        return Sp12Answers(fields=fields, completed_steps=completed, revision=revision)
+        return Sp12Answers(fields=fields, completed_steps=completed, revision=revision,
+                           patient_name_known=bool(raw.get("patient_name_known", True)))
 
 
 def sp12_route(answers: Sp12Answers) -> list[str]:
-    """Фактический маршрут по уже данным ответам (11–13 шагов)."""
-    route = [STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY]
+    """Фактический маршрут по уже данным ответам (11–14 шагов)."""
+    route = [] if answers.patient_name_known else [STEP_PATIENT]
+    route.extend([STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY])
     # Ветка «аллергия» проверяется по ключу поля, а не по ключу шага.
     if answers.fields.get("allergy") in {"yes", "unknown"}:
         route.append("sp12_allergy_reaction")
@@ -469,13 +473,22 @@ def apply_sp12_answer(
         if key not in detail_keys
     }
     merged.update(parsed)
-    new_route = sp12_route(Sp12Answers(fields=merged))
+    name_known = previous.patient_name_known
+    if step_key == STEP_PATIENT:
+        # Общая ссылка: ФИО и дата рождения вводятся пациентом один раз и
+        # сохраняются в шапке анкеты; в плоской карте они больше не нужны.
+        questionnaire.patient_last_name = str(parsed.get("patient_last_name") or "").strip() or None
+        questionnaire.patient_first_name = str(parsed.get("patient_first_name") or "").strip() or None
+        questionnaire.patient_middle_name = str(parsed.get("patient_middle_name") or "").strip() or None
+        name_known = True
+    new_route = sp12_route(Sp12Answers(fields=merged, patient_name_known=name_known))
     completed_now = set(previous.completed_steps) | {step_key}
     completed_steps = [key for key in new_route if key in completed_now]
     answers = Sp12Answers(
         fields=_strip_hidden_fields(merged, new_route),
         completed_steps=completed_steps,
         revision=previous.revision + 1,
+        patient_name_known=name_known,
     )
 
     if step_key == STEP_CONFIRM:
@@ -488,12 +501,18 @@ def apply_sp12_answer(
         complete_sp12(questionnaire, answers, moment)
         return answers
 
-    index = new_route.index(step_key)
-    questionnaire.dental_answers = answers.model_dump()
-    if index + 1 < len(new_route):
-        questionnaire.current_step = new_route[index + 1]
+    if step_key in new_route:
+        index = new_route.index(step_key)
+        next_step = new_route[index + 1] if index + 1 < len(new_route) else STEP_DONE
     else:
-        questionnaire.current_step = STEP_DONE
+        # Шаг выполнил свою роль и больше не входит в маршрут (данные пациента
+        # для общей ссылки): переходим к первому незавершённому разделу.
+        next_step = next(
+            (key for key in new_route if key not in set(completed_steps)),
+            STEP_DONE,
+        )
+    questionnaire.dental_answers = answers.model_dump()
+    questionnaire.current_step = next_step
     return answers
 
 

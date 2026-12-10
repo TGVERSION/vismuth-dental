@@ -377,7 +377,6 @@ export function CompletedScreen() {
       {showLink && (
         <ModalShell
           title="Создание ссылки пациенту"
-          layout="wide-top"
           onClose={() => setShowLink(false)}
         >
           {superAdmin && !linkClinicId && (

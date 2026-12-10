@@ -45,8 +45,15 @@ async def list_completed(db: AsyncSession, *, page=1, page_size=50, **filters):
         raise HTTPException(status_code=422, detail='Invalid pagination')
     stmt = completed_query(**filters)
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
-    rows = (await db.execute(stmt.order_by(Questionnaire.appointment_date.desc().nulls_last(), Questionnaire.appointment_time.asc().nulls_last(), Questionnaire.id.desc())
-                             .offset((page - 1) * page_size).limit(page_size))).all()
+    # Самые актуальные — сверху: сначала по времени заполнения, затем по приёму.
+    # У стоматологических анкет даты приёма нет, поэтому completed_at обязателен
+    # первым ключом, иначе порядок между анкетами фактически случайный (UUID).
+    rows = (await db.execute(stmt.order_by(
+        Questionnaire.completed_at.desc().nulls_last(),
+        Questionnaire.appointment_date.desc().nulls_last(),
+        Questionnaire.appointment_time.asc().nulls_last(),
+        Questionnaire.id.desc(),
+    ).offset((page - 1) * page_size).limit(page_size))).all()
     items = [CompletedQuestionnaireItem(
         id=q.id, clinic_id=q.clinic_id, clinic_name=clinic_name, kind=q.kind,
         completed_at=q.completed_at, printed_at=q.printed_at, signed_at=q.signed_at,

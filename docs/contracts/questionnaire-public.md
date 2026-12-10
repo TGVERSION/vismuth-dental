@@ -210,6 +210,17 @@ Timeout: `QUESTIONNAIRE_AI_TIMEOUT` (~20s). Ошибка → `ai_unavailable`, �
 - При завершении `sp12_confirm` (`confirm=yes`) анкета получает статус `completed` и `structured`: `important[]`, `important_facts[]`, `complaints` (пустая строка — жалоб в анкете нет), `life_anamnesis`, `allergy_anamnesis`, `medications`, `about`, `sp12.sections[]` (карточка `[{id,title,rows:[{label,value}]}]`), `sp12_paper_form` (данные листа; 2-я страница «Оценка рисков» печатается фронтом статически). `gaps=[]`; ИИ-уточнений у варианта нет. Ключи протокола переносятся существующим `_map_structured_to_fields` без изменений.
 - Вариант `standard` (и старые ссылки без `dental_form`) работает как раньше: шаги `dental_*`, `selections`/`texts`, `dental_review`.
 
+**Общая ссылка sp12 (10.12.2026).** У клиники с `dental_form=sp12` есть общая ссылка
+`{FRONTEND_PUBLIC_URL}/q/d.{clinic.public_slug}`; её отдаёт
+`GET /clinics/{id}/patient-links` в поле `dental_public_url`. При открытии
+`GET /public/links/d.{slug}` возвращает брендинг, `blocked=false` и `dental_form="sp12"`
+(для `standard` и для ссылки врача префикс `d.` даёт 404). `POST /public/questionnaires`
+с таким slug создаёт стоматологическую анкету `kind=dental`, `dental_form=sp12`,
+`status=in_progress` с первого шага `sp12_patient`: пациент сам вводит ФИО (фамилия, имя,
+отчество — необязательно) и дату рождения, после чего идёт обычный вкладыш
+(`sp12_about` → …). Персональные приглашения регистратуры и `invite_only` для
+`standard` не меняются.
+
 ## GET /public/invites/{token}
 
 - **Auth:** none — токен персональной ссылки

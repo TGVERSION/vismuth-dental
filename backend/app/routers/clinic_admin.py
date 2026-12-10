@@ -701,7 +701,18 @@ async def clinic_patient_links(
 ) -> ClinicPatientLinks:
     clinic = await get_clinic_or_404(db, clinic_id)
     if clinic.questionnaire_kind not in {'general', 'mixed'}:
-        return ClinicPatientLinks(clinic_id=clinic.id, clinic_name=clinic.name)
+        # Вариант sp12 умеет общую ссылку: пациент сам вводит ФИО и дату
+        # рождения на первом экране, дальше идёт официальный вкладыш.
+        dental_url = (
+            _public_url(f"d.{clinic.public_slug}")
+            if getattr(clinic, "dental_form", "standard") == "sp12"
+            else None
+        )
+        return ClinicPatientLinks(
+            clinic_id=clinic.id,
+            clinic_name=clinic.name,
+            dental_public_url=dental_url,
+        )
     rows = (await db.execute(
         select(ClinicMembership, ServiceUser)
         .join(ServiceUser, ServiceUser.id == ClinicMembership.user_id)

@@ -67,6 +67,8 @@ export const CompletedQuestionnaireList = <T extends ListItem>({
   const groups = groupByAppointment
     ? groupByAppointmentDay(items)
     : groupRegistryByCompletionDay(items, utcOffsetMinutes);
+  // Свежие дни — сверху: порядок не должен зависеть от порядка строк API.
+  if (!groupByAppointment) groups.sort((a, b) => b[0].localeCompare(a[0]));
   return (
     <div className="flex flex-col gap-4 px-3">
       {groups.map(([day, entries]) => (

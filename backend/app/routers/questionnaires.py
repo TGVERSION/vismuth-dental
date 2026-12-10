@@ -236,6 +236,12 @@ async def list_questionnaires(
         )
 
     stmt = stmt.order_by(
+        # Стоматологические анкеты не имеют приёма: показываем новые заполнения
+        # сверху. У общих анкет сохраняется порядок по времени приёма.
+        case(
+            (Questionnaire.kind == "dental", Questionnaire.completed_at),
+            else_=None,
+        ).desc().nulls_last(),
         Questionnaire.appointment_time.asc().nulls_last(),
         Questionnaire.completed_at.desc(),
     )

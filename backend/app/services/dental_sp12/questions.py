@@ -18,6 +18,7 @@ from typing import Literal
 SP12 = "sp12"
 
 STEP_ABOUT = "sp12_about"
+STEP_PATIENT = "sp12_patient"
 STEP_EXAM_YEAR = "sp12_exam_year"
 STEP_ALLERGY = "sp12_allergy"
 STEP_ALLERGY_REACTION = "sp12_allergy_reaction"
@@ -132,11 +133,33 @@ def _text(key: str, label: str, *, placeholder: str | None = None, required: boo
 
 NONE_OPTION = Option("none", "Ничего из этого нет", exclusive=True)
 
+PATIENT_STEP = Step(
+    key=STEP_PATIENT,
+    title="Данные пациента",
+    text="Заполните данные для анкеты — они попадут в бланк, который вы подпишете.",
+    fields=(
+        Field(
+            "patient_last_name", "text", "Фамилия", required=True,
+            placeholder="Иванова",
+        ),
+        Field(
+            "patient_first_name", "text", "Имя", required=True,
+            placeholder="Ольга",
+        ),
+        Field(
+            "patient_middle_name", "text", "Отчество (необязательно)",
+            placeholder="Сергеевна",
+        ),
+        Field(
+            BIRTH_DATE_KEY, "date", "Дата рождения", required=True,
+        ),
+    ),
+)
+
 ABOUT_STEP = Step(
     key=STEP_ABOUT,
     title="Кто заполняет анкету",
-    fields=(
-        Field(
+    fields=(        Field(
             "filled_by", "single", "Заполняет", required=True,
             options=_options(
                 ("patient", "Пациент"),
@@ -444,6 +467,7 @@ CONFIRM_STEP = Step(
 
 # Стабильный порядок шагов и их названия (для маршрута и подписей прогресса).
 ALL_STEPS: tuple[Step, ...] = (
+    PATIENT_STEP,
     ABOUT_STEP,
     EXAM_YEAR_STEP,
     ALLERGY_STEP,

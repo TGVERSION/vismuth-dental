@@ -164,3 +164,7 @@
   помещается на одну страницу).
 - Health backend/frontend/ml — 200; резервная копия
   `/root/vismuth-backups/dental-sp12-risk-20261210T142458Z`.
+
+- `dental-sp12-risk-css-20261210T142752Z`: при печати анкеты убран внешний отступ
+  body, чтобы вкладыш оставался ровно 2 страницы A5 (проверено рендером PDF:
+  2 страницы). Health frontend/backend — 200.

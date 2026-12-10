@@ -11,8 +11,9 @@
 - вложенные галочки «анемия → B12-дефицитная», «щитовидная железа →
   гипертиреоз», «туберкулёз → сейчас/в прошлом»: `text` — короткая
   формулировка без вложенного пункта, `detail` — подпись выбранного вложения;
-- поля страницы 2 («Оценка рисков») в объект не входят: фронт печатает её
-  статически, врач заполняет ручкой.
+- поля страницы 2 («Оценка рисков»): в `risk_page` предзаполнены только
+  основание, расчёт анестетика и флаги противопоказаний; измерения, оценки,
+  меры и заключение врач дописывает после печати.
 
 Своих слов модуль не добавляет: пациент подписывает то, что ответил сам.
 """
@@ -23,6 +24,7 @@ from datetime import date
 from typing import Any
 
 from .flow import Sp12Answers
+from .risk_page import build_sp12_risk_page
 from .questions import (
     ALLERGY_QUESTION,
     ALLERGY_REACTION_QUESTION,
@@ -379,5 +381,6 @@ def build_sp12_paper_form(
             "blood": _blood_block(fields),
             "other": _other_block(fields),
             "consent": {"text": CONSENT_TEXT, "date": consent_date},
+            "risk_page": build_sp12_risk_page(answers, patient, today=today),
         },
     }

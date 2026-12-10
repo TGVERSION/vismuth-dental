@@ -12,7 +12,9 @@ import {
 /**
  * Печать вкладыша в ф. № 043/у (СП № 12): две страницы A5 landscape
  * дословно как бумажный файл. Стр. 1 — заполненная пациентом анкета,
- * стр. 2 — «Оценка рисков»: печатается пустой, врач заполняет ручкой.
+ * стр. 2 — «Оценка рисков»: основание, доза анестетика и флаг
+ * противопоказаний предзаполняются из анкеты, остальное врач дописывает
+ * ручкой после печати.
  *
  * Все формулировки и отметки приходят с сервера (`structured.sp12_paper_form`,
  * контракт §10); здесь только раскладка по макету файла. Лист — прямой
@@ -113,6 +115,7 @@ export const SP12_SHEET_CSS = `
 
 .sp12-footnote { margin-top: 1mm; font-size: 6.3pt; line-height: 2.2mm; text-align: justify; }
 .sp12-p2-foot { margin-top: 1.4mm; font-size: 7.3pt; line-height: 2.45mm; }
+.sp12-p2-hint { display: block; margin-top: 0.3mm; font-size: 6.7pt; line-height: 2.1mm; }
 
 @media print {
   html[data-print-mode='anketa'] [data-print-sp12-sheet] { padding: 0; }
@@ -523,12 +526,46 @@ const RISKS: { risk: string; basis: string; measures: string }[] = [
   },
 ];
 
+/** Порядок рисков в таблице — совпадает с backend `risk_page.risks`. */
+const RISK_IDS = [
+  'allergic',
+  'bleeding',
+  'pressure',
+  'heart',
+  'pacemaker',
+  'endocarditis',
+  'osteonecrosis',
+  'metabolic',
+  'immunity',
+  'pregnancy',
+  'neuro',
+] as const;
+
 /**
- * Страница 2 — «Оценка рисков». Печатается пустой: все поля, таблица и
- * сноски — как в файле, врач заполняет ручкой.
+ * Страница 2 — «Оценка рисков». Из анкеты предзаполняются основание, доза
+ * анестетика и флаг «есть» у противопоказаний; АД, ЧСС, глюкозу, МНО,
+ * оценки, меры и заключение врач дописывает после печати.
  */
-const Sp12PageRisks = () => (
-  <section className="sp12-page">
+const Sp12PageRisks = ({ form }: { form: Sp12PaperForm }) => {
+  const risk = form.blocks.risk_page;
+  const anesthetic = risk?.anesthetic;
+  const contraindications = risk?.contraindications;
+  const basisById = new Map(
+    (risk?.risks ?? []).map((row) => [row.id, row.basis] as const),
+  );
+  const hintParts = contraindications
+    ? [
+        contraindications.definite.join('; '),
+        contraindications.unknown.length
+          ? `уточнить: ${contraindications.unknown.slice(0, 4).join('; ')}`
+          : '',
+      ].filter(Boolean)
+    : [];
+  const hint = hintParts.join('; ');
+  const hintShort =
+    hint.length > 175 ? `${hint.slice(0, 172).replace(/[ ;,]+$/, '')}…` : hint;
+  return (
+    <section className="sp12-page">
     <p className="sp12-p2-title">
       ОЦЕНКА РИСКОВ (заполняет врач при первичном обращении и 1 раз в год)
     </p>
@@ -539,8 +576,11 @@ const Sp12PageRisks = () => (
       <Blank width="18mm" />
     </p>
     <p className="sp12-p2-p sp12-p2-just">
-      Анестетик: вес <Blank width="10mm" /> кг × <Blank width="10mm" /> мг/кг =
-      не более <Blank width="12mm" /> мг = <Blank width="10mm" /> карпул
+      Анестетик: вес{' '}
+      <Filled text={anesthetic?.weight ?? ''} width="10mm" /> кг ×{' '}
+      <Filled text={anesthetic?.mg_per_kg ?? ''} width="10mm" /> мг/кг = не
+      более <Filled text={anesthetic?.max_mg ?? ''} width="12mm" /> мг ={' '}
+      <Filled text={anesthetic?.cartridges ?? ''} width="10mm" /> карпул
       (артикаин 4 % 1,7 мл = 68 мг; взрослые 7 мг/кг, ≤ 500 мг; дети с 4 лет
       5 мг/кг; учитывать суммарно все введённые анестетики). ☐ с
       вазоконстриктором 1:200 000 ☐ 1:100 000 ☐ без вазоконстриктора
@@ -552,9 +592,12 @@ const Sp12PageRisks = () => (
       тахиаритмия; инфаркт до 6 мес., АКШ до 3 мес.; тяжёлая АГ;
       закрытоугольная глаукома; гипертиреоз; феохромоцитома; неселективные
       бета-блокаторы; трициклические антидепрессанты, ИМАО (и 14 дней после
-      отмены)²; В12-дефицитная анемия, метгемоглобинемия, гипоксия². ☐ нет ☐
-      есть
+      отмены)²; В12-дефицитная анемия, метгемоглобинемия, гипоксия².{' '}
+      <Opt on={false}>нет</Opt> <Opt on={contraindications?.status === 'yes'}>есть</Opt>
     </p>
+    {hintShort ? (
+      <p className="sp12-p2-hint">Из анкеты: {hintShort}</p>
+    ) : null}
     <p className="sp12-p2-arrow">
       → ☐ без вазоконстриктора (если противопоказан только эпинефрин) ☐
       анестетик другой группы ☐ отложить, консультация
@@ -576,14 +619,22 @@ const Sp12PageRisks = () => (
         </tr>
       </thead>
       <tbody>
-        {RISKS.map((row) => (
-          <tr key={row.risk}>
-            <td>{row.risk}</td>
-            <td>{row.basis}</td>
-            <td className="sp12-risk__nowrap">☐ нет ☐ есть</td>
-            <td>{row.measures}</td>
-          </tr>
-        ))}
+        {RISK_IDS.map((id, index) => {
+          const row = RISKS[index];
+          const basis = basisById.get(id);
+          return (
+            <tr key={id}>
+              <td>{row.risk}</td>
+              <td>
+                {basis === undefined
+                  ? row.basis
+                  : basis || '—'}
+              </td>
+              <td className="sp12-risk__nowrap">☐ нет ☐ есть</td>
+              <td>{row.measures}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
 
@@ -609,7 +660,8 @@ const Sp12PageRisks = () => (
       чек-лист. Анкета не заменяет осмотр и КДС.
     </p>
   </section>
-);
+  );
+};
 
 /** Лист продолжения: длинные вписанные ответы целиком. */
 const Sp12PageContinuation = ({ sheet }: { sheet: Sp12Sheet }) => {
@@ -642,7 +694,7 @@ const Sp12PageContinuation = ({ sheet }: { sheet: Sp12Sheet }) => {
 export const Sp12SheetPages = ({ sheet }: { sheet: Sp12Sheet }) => (
   <>
     <Sp12PagePatient form={sheet.form} />
-    <Sp12PageRisks />
+    <Sp12PageRisks form={sheet.form} />
     {sheet.continuation.length > 0 ? (
       <Sp12PageContinuation sheet={sheet} />
     ) : null}

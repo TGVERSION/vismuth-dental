@@ -1302,6 +1302,27 @@ export interface Sp12Structured {
 }
 
 /**
+ * Предзаполнение 2-й страницы «Оценка рисков»: основание, доза анестетика и
+ * флаги противопоказаний. Оценки, меры и заключение врач дописывает после
+ * печати.
+ */
+export interface Sp12RiskPage {
+  anesthetic: {
+    age: number | null;
+    weight: string;
+    mg_per_kg: string;
+    max_mg: string;
+    cartridges: string;
+  };
+  contraindications: {
+    status: 'no' | 'yes' | 'unknown';
+    definite: string[];
+    unknown: string[];
+  };
+  risks: { id: string; risk: string; basis: string }[];
+}
+
+/**
  * `structured.sp12_paper_form` — данные печатного бланка. Все подписи и
  * формулировки приходят с сервера: frontend только расставляет их по макету
  * файла (печать — зона frontend-print).
@@ -1361,5 +1382,7 @@ export interface Sp12PaperForm {
       other_text: string;
     };
     consent: { text: string; date: string };
+    /** Есть у анкет, завершённых после включения предзаполнения. */
+    risk_page?: Sp12RiskPage;
   };
 }

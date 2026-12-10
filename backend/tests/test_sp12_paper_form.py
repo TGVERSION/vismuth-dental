@@ -1,8 +1,9 @@
 """Печатный лист `sp12`: все 44 элемента файла и согласованная конвенция.
 
 Элементы 1–32 (страница 1) приходят в `sp12_paper_form`; элементы 33–44
-(страница 2, «Оценка рисков») печатаются фронтом статически, поэтому в
-объекте их нет — это тоже проверяется.
+(страница 2, «Оценка рисков») приходят в `blocks.risk_page`: основание,
+расчёт анестетика и флаги противопоказаний. Измерения и решения врача
+остаются пустыми — их дописывают после печати.
 """
 
 from datetime import date
@@ -256,22 +257,77 @@ def test_elements_31_32_consent_and_signature_date():
 # --- элементы 33–44: страница 2 -------------------------------------------
 
 
-def test_elements_33_44_risk_page_is_not_in_payload_and_printed_statically():
+def test_elements_33_44_risk_page_is_prefilled_but_measurements_left_blank():
     data = form()
+    blocks = data["blocks"]
+    assert "risk_page" in blocks
+    risk = blocks["risk_page"]
 
-    assert set(data) == {"variant", "header", "patient", "blocks"}
-    assert set(data["blocks"]) == {
-        "exam_year", "allergy", "dental_history", "lifestyle", "women",
-        "medications", "heart", "blood", "other", "consent",
+    # Доза анестетика считается, если известен вес; мг/кг — по возрасту.
+    assert risk["anesthetic"] == {
+        "age": 46,
+        "weight": "24.5",
+        "mg_per_kg": "7",
+        "max_mg": "171.5",
+        "cartridges": "2",
     }
-    # Ни одного поля страницы врача: АД/ЧСС, анестетик, таблица рисков,
-    # заключение и подпись врача печатаются фронтом статически.
-    serialized = str(data)
-    for doctor_only in (
-        "risk_assessment", "risk_table", "anesthetic", "blood_pressure",
-        "contraindications", "conclusion", "doctor_signature",
-    ):
+    # Однозначные противопоказания отмечены, спорные — в «уточнить».
+    assert risk["contraindications"]["status"] == "yes"
+    assert any("B12" in item for item in risk["contraindications"]["definite"])
+    assert any("уточнить" in item for item in risk["contraindications"]["unknown"])
+
+    rows = {row["id"]: row["basis"] for row in risk["risks"]}
+    assert len(rows) == 11
+    assert "эликвис" in rows["bleeding"]
+    assert "инфаркт (2019)" in rows["heart"]
+    assert "B12" not in rows["allergic"]
+    assert "беременность, 12 нед." in rows["pregnancy"]
+    assert "эпилепсия" in rows["neuro"].lower()
+
+    # Измерения и решения врача не заполняются автоматически.
+    serialized = str(risk)
+    for doctor_only in ("blood_pressure", "chss", "glucose", "inr",
+                        "conclusion", "doctor_signature", "measures"):
         assert doctor_only not in serialized
+
+
+def test_minimal_answers_produce_blank_risk_page():
+    q = walk(questionnaire())
+    data = build_sp12_paper_form(
+        sp12_answers(q), sp12_patient(questionnaire(), sp12_answers(q)), today=TODAY,
+    )
+    risk = data["blocks"]["risk_page"]
+
+    assert risk["anesthetic"]["weight"] == ""
+    assert risk["anesthetic"]["max_mg"] == ""
+    assert risk["contraindications"] == {
+        "status": "no", "definite": [], "unknown": [],
+    }
+    assert all(row["basis"] == "" for row in risk["risks"])
+
+
+def test_risk_page_marks_recent_heart_attack_and_year_only_as_unknown():
+    from app.services.dental_sp12.flow import Sp12Answers
+    from app.services.dental_sp12.risk_page import build_sp12_risk_page
+
+    patient = {"birth_date": "1980-02-03"}
+    recent = build_sp12_risk_page(
+        Sp12Answers(fields={
+            "heart": ["heart_attack"], "heart_attack_when": "2026-08-01",
+        }),
+        patient, today=TODAY,
+    )
+    assert recent["contraindications"]["status"] == "yes"
+    assert any("менее 6 мес." in item for item in recent["contraindications"]["definite"])
+
+    year_only = build_sp12_risk_page(
+        Sp12Answers(fields={
+            "heart": ["heart_attack"], "heart_attack_when": "2019",
+        }),
+        patient, today=TODAY,
+    )
+    assert year_only["contraindications"]["status"] == "unknown"
+    assert any("уточнить дату" in item for item in year_only["contraindications"]["unknown"])
 
 
 # --- минимальные ответы и конвенция пустых значений -----------------------

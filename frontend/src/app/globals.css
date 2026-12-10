@@ -603,6 +603,10 @@ div[contenteditable][data-placeholder]:empty:before {
 }
 
 @media print {
+  html[data-print-mode='anketa'] body {
+    margin: 0;
+  }
+
   html[data-print-mode='anketa'] body > :not([data-print-anketa-sheet]) {
     display: none !important;
   }

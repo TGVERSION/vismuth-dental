@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import type { Sp12Field } from '@/api';
 import type { Sp12Draft } from '@/lib/sp12-questionnaire';
 import { DentalCheckbox } from '../DentalCheckbox';
@@ -21,18 +20,18 @@ export const Sp12ExamYear = ({ fields, draft, setDraft, disabled }: Props) => {
   const checked = draft.exam_year === 'yes';
   const detail = fields.find((field) => field.key === 'exam_year_detail');
 
-  useEffect(() => {
-    if (draft.exam_year !== 'yes' && draft.exam_year !== 'no')
-      setDraft({ exam_year: 'no' });
-  }, [draft.exam_year, setDraft]);
-
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-2xl bg-white">
         <DentalCheckbox
           checked={checked}
           disabled={disabled}
-          onChange={() => setDraft({ exam_year: checked ? 'no' : 'yes' })}
+          onChange={() =>
+            setDraft((current) => ({
+              ...current,
+              exam_year: current.exam_year === 'yes' ? 'no' : 'yes',
+            }))
+          }
         >
           Наблюдаюсь у врача или лечился в больнице за последний год
         </DentalCheckbox>

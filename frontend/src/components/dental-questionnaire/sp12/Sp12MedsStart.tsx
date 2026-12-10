@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import type { Sp12Field } from '@/api';
 import type { Sp12Draft } from '@/lib/sp12-questionnaire';
 import { DentalCheckbox } from '../DentalCheckbox';
@@ -22,18 +21,18 @@ export const Sp12MedsStart = ({ fields, draft, setDraft, disabled }: Props) => {
   const checked = draft.takes_meds === 'yes';
   const details = fields.filter((field) => field.key !== 'takes_meds');
 
-  useEffect(() => {
-    if (draft.takes_meds !== 'yes' && draft.takes_meds !== 'no')
-      setDraft({ takes_meds: 'no' });
-  }, [draft.takes_meds, setDraft]);
-
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-2xl bg-white">
         <DentalCheckbox
           checked={checked}
           disabled={disabled}
-          onChange={() => setDraft({ takes_meds: checked ? 'no' : 'yes' })}
+          onChange={() =>
+            setDraft((current) => ({
+              ...current,
+              takes_meds: current.takes_meds === 'yes' ? 'no' : 'yes',
+            }))
+          }
         >
           Принимаю лекарства постоянно или курсами
         </DentalCheckbox>

@@ -46,7 +46,14 @@ export const Sp12StepForm = ({
   const fields = sp12StepFields(step);
   const { draft, setDraft, restored } = useSp12Draft(questionnaireId, step);
   const visible = fields.filter((field) => isSp12FieldVisible(field, draft));
-  const canSubmit = sp12CanSubmit(fields, draft);
+  // Чекбоксные экраны: пустой чекбокс — это «нет», поэтому «Далее» доступна
+  // сразу, без обязательного выбора.
+  const checkboxStep = [
+    'sp12_exam_year',
+    'sp12_lifestyle',
+    'sp12_meds_1',
+  ].includes(step.step_key);
+  const canSubmit = checkboxStep || sp12CanSubmit(fields, draft);
   const label = sp12SubmitLabel(step);
   const patient = sp12Patient(step);
   const patientName = patient ? sp12PatientName(patient) : '';
@@ -56,7 +63,22 @@ export const Sp12StepForm = ({
 
   const handleNext = () => {
     if (!restored || !canSubmit || isSubmitting) return;
-    onSubmit(buildSp12Answer(step.step_key, fields, draft));
+    const answer = buildSp12Answer(step.step_key, fields, draft);
+    if (checkboxStep) {
+      // Не отмечено = нет. Сервер ждёт явные yes/no на этих шагах.
+      const values = { ...(answer.fields ?? {}) };
+      if (step.step_key === 'sp12_exam_year' && !values.exam_year)
+        values.exam_year = 'no';
+      if (step.step_key === 'sp12_lifestyle') {
+        for (const key of ['smoking', 'alcohol', 'drugs']) {
+          if (!values[key]) values[key] = 'no';
+        }
+      }
+      if (step.step_key === 'sp12_meds_1' && !values.takes_meds)
+        values.takes_meds = 'no';
+      answer.fields = values;
+    }
+    onSubmit(answer);
   };
 
   const body = (
@@ -93,7 +115,6 @@ export const Sp12StepForm = ({
         />
       ) : step.step_key === 'sp12_lifestyle' ? (
         <Sp12Lifestyle
-          step={step}
           draft={draft}
           setDraft={setDraft}
           disabled={isSubmitting || !restored}

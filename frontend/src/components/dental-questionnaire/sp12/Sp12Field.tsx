@@ -52,9 +52,9 @@ const Sp12DetailField = ({
   const label = detail.label ?? detail.placeholder ?? 'Уточнение';
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-[var(--q-surface)] p-3">
+    <div className="ml-4 flex min-w-0 flex-col gap-2 border-l-2 border-[var(--ui-color-alabaster-500)] pl-3">
       {detail.label ? (
-        <p className="text-sm font-medium">{detail.label}</p>
+        <p className="text-sm text-[var(--q-muted)]">{detail.label}</p>
       ) : null}
       {detail.kind === 'text' ? (
         <input
@@ -85,6 +85,7 @@ const Sp12DetailField = ({
                 : chooseSp12DetailSingle(current, detail, value),
             )
           }
+          flat
         />
       )}
     </div>

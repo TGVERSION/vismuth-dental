@@ -46,7 +46,7 @@ from ..services.questionnaire_invites import find_by_invite_token, is_invite_exp
 from ..services.questionnaire_process import schedule_processing
 from ..services.gastro_questionnaire import run_gastro_clarification
 from ..services.dental_sp12.flow import Sp12Answers
-from ..services.dental_sp12.questions import STEP_PATIENT
+from ..services.dental_sp12.questions import STEP_ABOUT, STEP_PATIENT
 
 router = APIRouter(prefix="/public", tags=["public-questionnaire"])
 
@@ -370,7 +370,7 @@ async def create_questionnaire(
             kind="dental",
             dental_form="sp12",
             status="in_progress",
-            current_step=STEP_PATIENT,
+            current_step=STEP_ABOUT,
             session_token_hash=hash_session_token(raw_token),
             device_id_hash=hash_device_id(x_device_id),
             ip_hash=hash_ip(_client_ip(request)),

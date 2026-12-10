@@ -38,6 +38,9 @@ export const Sp12FormShell = ({
   const isDesktop = useIsDesktop();
   const fit = isDesktop ? null : viewport;
   const progress = sp12Progress(step);
+  const percent = progress
+    ? Math.min(100, Math.round((progress.current / progress.total) * 100))
+    : null;
 
   // Новый шаг начинается сверху, заголовок получает фокус для скринридера.
   useEffect(() => {
@@ -132,16 +135,16 @@ export const Sp12FormShell = ({
           </div>
         </div>
 
-        {progress ? (
+        {percent !== null ? (
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <ChatProgress value={progress.current / progress.total} />
+              <ChatProgress value={percent / 100} />
             </div>
             <p
-              className="shrink-0 text-[length:var(--ui-font-size-13)] text-[var(--q-muted)]"
-              aria-label={`Шаг ${progress.current} из ${progress.total}: ${progress.label}`}
+              className="w-11 shrink-0 text-right text-[length:var(--ui-font-size-13)] tabular-nums text-[var(--q-muted)]"
+              aria-label={`Заполнено ${percent}%`}
             >
-              Шаг {progress.current} из {progress.total}
+              {percent}%
             </p>
           </div>
         ) : null}

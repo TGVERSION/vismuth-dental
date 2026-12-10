@@ -92,9 +92,12 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
 
 
 def sp12_route(answers: Sp12Answers) -> list[str]:
-    """Фактический маршрут по уже данным ответам (11–14 шагов)."""
-    route = [] if answers.patient_name_known else [STEP_PATIENT]
-    route.extend([STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY])
+    """Фактический маршрут по уже данным ответам (11–14 шагов).
+
+    У общей ссылки ФИО и дата рождения спрашиваются в конце — перед
+    подтверждением, чтобы не заставлять пациента вводить их на первом экране.
+    """
+    route = [STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY]
     # Ветка «аллергия» проверяется по ключу поля, а не по ключу шага.
     if answers.fields.get("allergy") in {"yes", "unknown"}:
         route.append("sp12_allergy_reaction")
@@ -110,8 +113,10 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
         "sp12_heart",
         "sp12_blood",
         "sp12_other",
-        STEP_CONFIRM,
     ])
+    if not answers.patient_name_known:
+        route.append(STEP_PATIENT)
+    route.append(STEP_CONFIRM)
     return route
 
 

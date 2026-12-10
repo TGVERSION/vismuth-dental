@@ -546,7 +546,10 @@ def test_public_link_starts_with_patient_step_then_official_flow():
             "revision": 0, "patient_name_known": False,
         },
     )
-    assert sp12_route(sp12_answers(q))[0] == "sp12_patient"
+    route = sp12_route(sp12_answers(q))
+    assert route[0] == "sp12_about"
+    assert route[-2] == "sp12_patient"
+    assert route[-1] == "sp12_confirm"
 
     submit(q, "sp12_patient", {
         "patient_last_name": "Петров", "patient_first_name": "Иван",

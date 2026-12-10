@@ -17,6 +17,8 @@ interface Props {
   /** Имя группы для нативных radio одного шага. */
   name: string;
   onChange: (value: string) => void;
+  /** Вложенное уточнение: без белой карточки, с отступом под вариантом. */
+  flat?: boolean;
 }
 
 /**
@@ -31,12 +33,13 @@ export const Sp12OptionList = ({
   disabled,
   name,
   onChange,
+  flat = false,
 }: Props) => {
   if (options.length === 0) return null;
 
   if (multiple)
     return (
-      <div className="overflow-hidden rounded-2xl bg-white">
+      <div className={flat ? 'flex flex-col' : 'overflow-hidden rounded-2xl bg-white'}>
         {options.map((option) => (
           <div
             key={option.value}
@@ -55,7 +58,7 @@ export const Sp12OptionList = ({
     );
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-white">
+    <div className={flat ? 'flex flex-col' : 'overflow-hidden rounded-2xl bg-white'}>
       {options.map((option) => {
         const checked = selected.includes(option.value);
         return (

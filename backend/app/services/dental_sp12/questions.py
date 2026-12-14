@@ -295,8 +295,8 @@ LIFESTYLE_STEP = Step(
 
 SEX_STEP = Step(
     key=STEP_SEX,
-    title="Пол пациента",
-    text="Нужен, чтобы не задавать вопросы, которые к вам не относятся.",
+    title="Уточните пол",
+    text="Укажите пол пациента — от него зависит, какие вопросы мы покажем.",
     fields=(
         Field(
             "patient_sex", "single", "Пол пациента", required=True,

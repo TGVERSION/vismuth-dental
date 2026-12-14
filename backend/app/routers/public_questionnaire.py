@@ -374,7 +374,9 @@ async def create_questionnaire(
             session_token_hash=hash_session_token(raw_token),
             device_id_hash=hash_device_id(x_device_id),
             ip_hash=hash_ip(_client_ip(request)),
-            dental_answers=Sp12Answers(patient_name_known=False).model_dump(),
+            dental_answers=Sp12Answers(
+                patient_name_known=False, general_link=True,
+            ).model_dump(),
         )
         db.add(questionnaire)
         await db.commit()

@@ -64,12 +64,14 @@ def test_about_section_describes_representative_and_child():
     about = structured["sp12"]["sections"][0]
     rows = {row["label"]: row["value"] for row in about["rows"]}
 
+    assert rows["ФИО"] == "Иванова Ольга Сергеевна"
+    assert rows["Дата рождения"] == "03.02.1980"
     assert rows["Заполняет"] == "Законный представитель"
     assert rows["Кто представитель"] == "Ребёнок до 15 лет"
     assert rows["ФИО законного представителя"] == "Иванова Анна Алексеевна"
     assert rows["Кем приходится"] == "мать"
     assert rows["Масса тела ребёнка, кг"] == "24.5"
-    assert rows["Дата измерения массы тела"] == "2026-11-01"
+    assert rows["Дата измерения массы тела"] == "01.11.2026"
     assert "законный представитель" in structured["about"]
     assert "ребёнок " in structured["about"] and " лет" in structured["about"]
     assert "масса 24.5 кг" in structured["about"]
@@ -117,6 +119,13 @@ def test_life_anamnesis_includes_all_sections_text():
     assert "дыхание" in life
     assert "другое" in life
     assert "Лечение у стоматолога раньше: осложнения — кровотечение" in life
+
+
+def test_other_section_does_not_duplicate_other_text():
+    _, _, structured = summarized_adult()
+    rows = {row["label"]: row["value"] for row in structured["sp12"]["sections"][-1]["rows"]}
+    assert rows["Другое"].lower().count("мигрень") == 1
+    assert "другое — мигрень" in rows["Другое"].lower()
 
 
 def test_important_contains_red_flags_from_contract():

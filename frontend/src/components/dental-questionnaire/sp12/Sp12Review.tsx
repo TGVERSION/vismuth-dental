@@ -24,7 +24,9 @@ export const Sp12Review = ({ sections }: { sections: ReviewSection[] }) => {
           key={section.id}
           className="rounded-2xl bg-[var(--q-surface)] p-4 text-sm"
         >
-          <h2 className="font-semibold">{section.title}</h2>
+          <h2 className="font-semibold">
+            {section.title.replace(/^\d+\.\s*/, '')}
+          </h2>
           <dl className="mt-2 flex flex-col gap-2">
             {section.rows.map((row) => (
               <div key={row.label} className="flex min-w-0 flex-col gap-0.5">

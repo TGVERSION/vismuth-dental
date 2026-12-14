@@ -70,6 +70,7 @@ class Sp12Answers(BaseModel):
     revision: int = 0
     patient_name_known: bool = True
     patient_sex: str | None = None
+    general_link: bool = False
 
 
 def sp12_answers(questionnaire: Any) -> Sp12Answers:
@@ -94,6 +95,7 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
             fields=fields, completed_steps=completed, revision=revision,
             patient_name_known=bool(raw.get("patient_name_known", True)),
             patient_sex=raw.get("patient_sex") if raw.get("patient_sex") in {"male", "female"} else None,
+            general_link=bool(raw.get("general_link", False)),
         )
     if answers.patient_sex is None:
         # Старые ссылки и общая ссылка: пол могли не сохранить в JSON — тогда
@@ -120,25 +122,14 @@ def _women_applicable(answers: Sp12Answers) -> bool:
     return answers.patient_sex != "male" and not _is_child_under_15(answers)
 
 
-def _needs_sex_step(answers: Sp12Answers) -> bool:
-    """В общей ссылке ФИО вводится в конце, поэтому пол спрашиваем заранее.
-
-    Для персональной ссылки пол уже известен по ФИО; для ребёнка до 15 лет
-    блок «Женщинам» всё равно не показываем — спрашивать пол не нужно.
-    """
-    return (
-        not answers.patient_name_known
-        and answers.patient_sex not in {"male", "female"}
-        and not _is_child_under_15(answers)
-    )
-
-
 def sp12_route(answers: Sp12Answers) -> list[str]:
     """Фактический маршрут по уже данным ответам (11–15 шагов).
 
     У общей ссылки ФИО и дата рождения спрашиваются в конце — перед
     подтверждением. Пол в ней неизвестен до конца, поэтому перед блоком
     «Женщинам» задаётся один короткий вопрос о поле (если это не ребёнок).
+    Шаги `sp12_sex` и `sp12_patient` остаются в маршруте и после ответа —
+    чтобы к ним можно было вернуться и исправить пол/ФИО.
     """
     route = [STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY]
     # Ветка «аллергия» проверяется по ключу поля, а не по ключу шага.
@@ -148,7 +139,7 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
         "sp12_dental_history",
         "sp12_lifestyle",
     ])
-    if _needs_sex_step(answers):
+    if answers.general_link and not _is_child_under_15(answers):
         route.append(STEP_SEX)
     # Мужчинам и детям до 15 лет блок «Женщинам» не показываем.
     if _women_applicable(answers):
@@ -161,7 +152,7 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
         "sp12_blood",
         "sp12_other",
     ])
-    if not answers.patient_name_known:
+    if answers.general_link or not answers.patient_name_known:
         route.append(STEP_PATIENT)
     route.append(STEP_CONFIRM)
     return route
@@ -459,10 +450,19 @@ def _validate_consistency(
             raise Sp12AnswerError("Укажите название антидепрессанта")
 
 
-def _missing_required(fields: dict[str, Any], patient_sex: str | None = None) -> str | None:
+def _missing_required(
+    fields: dict[str, Any],
+    patient_sex: str | None = None,
+    general_link: bool = False,
+) -> str | None:
     """Первое обязательное видимое поле без ответа — для финальной проверки."""
-    route = sp12_route(Sp12Answers(fields=fields, patient_sex=patient_sex))
+    route = sp12_route(Sp12Answers(
+        fields=fields, patient_sex=patient_sex, general_link=general_link,
+    ))
     for step_key in route:
+        if step_key == STEP_SEX:
+            # Пол хранится отдельно от плоской карты ответов и уже проверен.
+            continue
         step = STEPS[step_key]
         for field in step.fields:
             if not field.required or not field_visible(field, fields):
@@ -571,6 +571,7 @@ def apply_sp12_answer(
     merged.update(parsed)
     name_known = previous.patient_name_known
     patient_sex = previous.patient_sex
+    general_link = previous.general_link
     if step_key == STEP_SEX:
         chosen = parsed.get("patient_sex")
         if chosen in {"male", "female"}:
@@ -595,6 +596,7 @@ def apply_sp12_answer(
         fields=merged,
         patient_name_known=name_known,
         patient_sex=patient_sex,
+        general_link=general_link,
     ))
     completed_now = set(previous.completed_steps) | {step_key}
     completed_steps = [key for key in new_route if key in completed_now]
@@ -604,10 +606,13 @@ def apply_sp12_answer(
         revision=previous.revision + 1,
         patient_name_known=name_known,
         patient_sex=patient_sex,
+        general_link=general_link,
     )
 
     if step_key == STEP_CONFIRM:
-        missing = _missing_required(answers.fields, answers.patient_sex)
+        missing = _missing_required(
+            answers.fields, answers.patient_sex, answers.general_link,
+        )
         if missing:
             raise Sp12AnswerError(f"Заполните обязательное поле «{missing}»")
         if answers.fields.get("confirm") != "yes":
@@ -618,10 +623,15 @@ def apply_sp12_answer(
 
     if step_key in new_route:
         index = new_route.index(step_key)
-        next_step = new_route[index + 1] if index + 1 < len(new_route) else STEP_DONE
+        # При исправлении пройденного шага (пол, ФИО, предыдущий раздел)
+        # перескакиваем уже заполненные разделы, а не проходим их заново.
+        next_step = next(
+            (key for key in new_route[index + 1:] if key not in completed_now),
+            STEP_DONE,
+        )
     else:
-        # Шаг выполнил свою роль и больше не входит в маршрут (данные пациента
-        # для общей ссылки): переходим к первому незавершённому разделу.
+        # Шаг выполнил свою роль и больше не входит в маршрут: переходим к
+        # первому незавершённому разделу.
         next_step = next(
             (key for key in new_route if key not in set(completed_steps)),
             STEP_DONE,

@@ -33,6 +33,8 @@ interface FieldProps {
   setDraft: Sp12DraftWriter;
   /** Пункт «Ничего из этого нет» уже вынесен в нижнюю кнопку. */
   hideExclusive?: boolean;
+  /** Ошибки вложенных уточнений по их ключам. */
+  detailProblems?: Record<string, string>;
 }
 
 const FIELD_INPUT_CLASS = 'q-field w-full';
@@ -43,11 +45,13 @@ const Sp12DetailField = ({
   draft,
   disabled,
   setDraft,
+  problem = null,
 }: {
   detail: Sp12Detail;
   draft: Sp12Draft;
   disabled: boolean;
   setDraft: Sp12DraftWriter;
+  problem?: string | null;
 }) => {
   const text = sp12ValueText(draft, detail.key);
   const selected = sp12ValueStrings(draft, detail.key);
@@ -90,6 +94,11 @@ const Sp12DetailField = ({
           flat
         />
       )}
+      {problem ? (
+        <p role="alert" className="text-sm text-[var(--ui-color-red-700)]">
+          {problem}
+        </p>
+      ) : null}
     </div>
   );
 };
@@ -106,6 +115,7 @@ export const Sp12FieldControl = ({
   disabled,
   setDraft,
   hideExclusive = false,
+  detailProblems,
 }: FieldProps) => {
   const titleId = `sp12-field-${field.key}`;
   const errorId = `sp12-problem-${field.key}`;
@@ -130,6 +140,7 @@ export const Sp12FieldControl = ({
         draft={draft}
         disabled={disabled}
         setDraft={setDraft}
+        problem={detailProblems?.[option.detail.key] ?? null}
       />
     );
   };

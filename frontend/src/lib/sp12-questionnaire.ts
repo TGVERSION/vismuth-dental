@@ -572,6 +572,70 @@ export const sp12CanSubmit = (
 ): boolean =>
   fields.every((field) => sp12FieldProblem(field, draft) === null);
 
+export interface Sp12ConsistencyProblems {
+  field: Record<string, Sp12Problem>;
+  detail: Record<string, string>;
+}
+
+/**
+ * Проверки связей, которые не видны отдельному полю: выбранный вариант
+ * должен быть уточнён, аллергия «Да» — иметь источник и реакцию. Повторяют
+ * серверные правила, чтобы ошибка была под полем, а не только над кнопкой.
+ */
+export const sp12ConsistencyProblems = (
+  stepKey: string,
+  draft: Sp12Draft,
+): Sp12ConsistencyProblems => {
+  const field: Record<string, Sp12Problem> = {};
+  const detail: Record<string, string> = {};
+  const text = (key: string) => sp12ValueText(draft, key).trim();
+  const selected = (key: string) => sp12ValueStrings(draft, key);
+
+  if (stepKey === 'sp12_allergy') {
+    const sources = selected('allergy_sources');
+    if (draft.allergy === 'yes' && sources.length === 0)
+      field.allergy_sources = {
+        kind: 'empty',
+        message: 'Выберите, на что была аллергия, или укажите «Не знаю»',
+      };
+    const details: [string, string, string][] = [
+      ['other_drugs', 'allergy_other_drugs', 'Какие лекарства'],
+      ['dental_anesthesia', 'allergy_anesthesia', 'Какая анестезия'],
+      ['antiseptic', 'allergy_antiseptic', 'Какой антисептик'],
+      ['products_other', 'allergy_products', 'Что именно'],
+    ];
+    for (const [option, key, label] of details)
+      if (sources.includes(option) && !text(key))
+        detail[key] = `Уточните: «${label}»`;
+  }
+
+  if (
+    stepKey === 'sp12_allergy_reaction' &&
+    draft.allergy === 'yes' &&
+    selected('allergy_reaction').length === 0
+  )
+    field.allergy_reaction = {
+      kind: 'empty',
+      message: 'Отметьте, как проявлялась аллергия',
+    };
+
+  if (
+    stepKey === 'sp12_other' &&
+    selected('other_diseases').includes('other') &&
+    !text('other_disease_text')
+  )
+    detail.other_disease_text = 'Уточните, какие ещё заболевания';
+
+  if (
+    stepKey === 'sp12_meds_2' &&
+    selected('meds_other').includes('antidepressants') &&
+    !text('meds_antidepressants_name')
+  )
+    detail.meds_antidepressants_name = 'Укажите название антидепрессанта';
+
+  return { field, detail };
+};
+
 // ---------------------------------------------------------------------------
 // Тело ответа
 

@@ -13,6 +13,7 @@ import {
   setSp12Text,
   sp12CanGoBack,
   sp12CanSubmit,
+  sp12ConsistencyProblems,
   sp12DraftBaseline,
   sp12FieldProblem,
   sp12FormatDate,
@@ -491,5 +492,40 @@ describe('ответ на шаг', () => {
     expect(buildSp12Answer('sp12_allergy', fields, draft).fields).toEqual({
       allergy: 'no',
     });
+  });
+});
+
+describe('связи полей шага', () => {
+  it('аллергия «Да» требует источник и уточнение выбранного варианта', () => {
+    expect(sp12ConsistencyProblems('sp12_allergy', { allergy: 'yes' }).field)
+      .toHaveProperty('allergy_sources');
+    const problems = sp12ConsistencyProblems('sp12_allergy', {
+      allergy: 'yes',
+      allergy_sources: ['other_drugs'],
+    });
+    expect(problems.detail).toHaveProperty('allergy_other_drugs');
+    expect(
+      sp12ConsistencyProblems('sp12_allergy', {
+        allergy: 'yes',
+        allergy_sources: ['other_drugs'],
+        allergy_other_drugs: 'Аспирин',
+      }),
+    ).toEqual({ field: {}, detail: {} });
+  });
+
+  it('реакция, «Другое» и антидепрессант требуют уточнения', () => {
+    expect(
+      sp12ConsistencyProblems('sp12_allergy_reaction', { allergy: 'yes' }).field,
+    ).toHaveProperty('allergy_reaction');
+    expect(
+      sp12ConsistencyProblems('sp12_other', {
+        other_diseases: ['other'],
+      }).detail,
+    ).toHaveProperty('other_disease_text');
+    expect(
+      sp12ConsistencyProblems('sp12_meds_2', {
+        meds_other: ['antidepressants'],
+      }).detail,
+    ).toHaveProperty('meds_antidepressants_name');
   });
 });

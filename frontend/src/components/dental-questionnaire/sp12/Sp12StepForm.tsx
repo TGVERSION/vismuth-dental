@@ -6,6 +6,7 @@ import {
   buildSp12Answer,
   isSp12FieldVisible,
   sp12CanSubmit,
+  sp12ConsistencyProblems,
   sp12FieldProblem,
   sp12FormatDate,
   sp12Patient,
@@ -56,7 +57,13 @@ export const Sp12StepForm = ({
     'sp12_lifestyle',
     'sp12_meds_1',
   ].includes(step.step_key);
-  const canSubmit = checkboxStep || sp12CanSubmit(fields, draft);
+  const consistency = sp12ConsistencyProblems(step.step_key, draft);
+  const hasConsistencyProblems =
+    Object.keys(consistency.field).length > 0 ||
+    Object.keys(consistency.detail).length > 0;
+  const canSubmit =
+    !hasConsistencyProblems &&
+    (checkboxStep || sp12CanSubmit(fields, draft));
   // Длинные списки «Сердце», «Кровь», «Дыхание и другое»: пока ничего не
   // отмечено, главная кнопка сразу говорит «Ничего из этого нет» — не нужно
   // листать до конца списка и искать этот пункт.
@@ -171,15 +178,17 @@ export const Sp12StepForm = ({
               field={field}
               draft={draft}
               problem={
-                problem && (problem.kind !== 'empty' || showProblems)
+                (showProblems ? consistency.field[field.key] : null) ??
+                (problem && (problem.kind !== 'empty' || showProblems)
                   ? problem
-                  : null
+                  : null)
               }
               disabled={isSubmitting || !restored}
               setDraft={setDraft}
               hideExclusive={
                 quickNone && (field.options ?? []).some((option) => option.exclusive)
               }
+              detailProblems={showProblems ? consistency.detail : undefined}
             />
           );
         })

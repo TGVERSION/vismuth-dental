@@ -618,6 +618,7 @@ def test_general_link_asks_sex_before_women_and_skips_for_male():
                 "fields": {"birth_date": "1990-01-01"},
                 "completed_steps": [], "revision": 0,
                 "patient_name_known": False,
+                "general_link": True,
             },
         )
 
@@ -661,6 +662,50 @@ def test_future_birth_date_is_rejected():
             "patient_last_name": "Петров", "patient_first_name": "Иван",
             "patient_middle_name": "Иванович", "birth_date": "2999-01-01",
         })
+
+
+def test_general_link_can_edit_sex_and_patient_via_back():
+    def anonymous():
+        return questionnaire(
+            patient_last_name=None,
+            patient_first_name=None,
+            patient_middle_name=None,
+            dental_answers={
+                "variant": "sp12", "version": 1,
+                "fields": {"birth_date": "1990-01-01"},
+                "completed_steps": [], "revision": 0,
+                "patient_name_known": False, "general_link": True,
+            },
+        )
+
+    # Пол: после ответа шаг остаётся в маршруте, «Назад» с лекарств ведёт к полу.
+    q = anonymous()
+    while q.current_step != "sp12_sex":
+        submit(q, q.current_step, MINIMAL_FIELDS[q.current_step])
+    submit(q, "sp12_sex", {"patient_sex": "male"})
+    assert q.current_step == "sp12_meds_1"
+    submit(q, "sp12_meds_1", choice="form:back")
+    assert q.current_step == "sp12_sex"
+    submit(q, "sp12_sex", {"patient_sex": "female"})
+    assert q.current_step == "sp12_women"
+
+    # ФИО: после ввода шаг остаётся в маршруте, «Назад» с подтверждения — к ФИО.
+    q = anonymous()
+    while q.current_step != "sp12_patient":
+        submit(q, q.current_step, MINIMAL_FIELDS[q.current_step])
+    submit(q, "sp12_patient", {
+        "patient_last_name": "Иванов", "patient_first_name": "Иван",
+        "patient_middle_name": "Иванович", "birth_date": "1990-01-01",
+    })
+    assert q.current_step == "sp12_confirm"
+    submit(q, "sp12_confirm", choice="form:back")
+    assert q.current_step == "sp12_patient"
+    submit(q, "sp12_patient", {
+        "patient_last_name": "Петров", "patient_first_name": "Иван",
+        "patient_middle_name": "Иванович", "birth_date": "1990-01-01",
+    })
+    assert q.patient_last_name == "Петров"
+    assert q.current_step == "sp12_confirm"
 
 
 def test_selected_details_must_be_filled():

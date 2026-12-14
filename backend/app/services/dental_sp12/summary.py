@@ -21,7 +21,6 @@ from .questions import (
     ALLERGY_REACTION_QUESTION,
     ALLERGY_SOURCES_QUESTION,
     DENTAL_HISTORY_TEXT,
-    DISEASES_INTRO,
     EXAM_YEAR_QUESTION,
     FIELDS,
     MEDS_DOSE_LABEL,
@@ -91,8 +90,28 @@ def _age(birth_date: str, today: date) -> int | None:
 # --- карточка по разделам -------------------------------------------------
 
 
+def _human_date(value: Any) -> str:
+    raw = str(value or "").strip()
+    try:
+        return date.fromisoformat(raw).strftime("%d.%m.%Y")
+    except ValueError:
+        return raw
+
+
 def _about_rows(fields: dict[str, Any], patient: dict[str, Any], today: date) -> list[dict[str, str]]:
-    rows = [{"label": "Заполняет", "value": _single_label("filled_by", fields.get("filled_by"))}]
+    rows = []
+    name = " ".join(
+        part for part in (
+            patient.get("last_name"), patient.get("first_name"),
+            patient.get("middle_name"),
+        ) if part
+    )
+    if name:
+        rows.append({"label": "ФИО", "value": name})
+    birth = _human_date(patient.get("birth_date"))
+    if birth:
+        rows.append({"label": "Дата рождения", "value": birth})
+    rows.append({"label": "Заполняет", "value": _single_label("filled_by", fields.get("filled_by"))})
     if fields.get("filled_by") == "representative":
         rows.append({
             "label": "Кто представитель",
@@ -106,7 +125,7 @@ def _about_rows(fields: dict[str, Any], patient: dict[str, Any], today: date) ->
             rows.append({"label": "Масса тела ребёнка, кг",
                          "value": _field_value(fields, "child_weight")})
             rows.append({"label": "Дата измерения массы тела",
-                         "value": _field_value(fields, "child_weight_date")})
+                         "value": _human_date(_field_value(fields, "child_weight_date"))})
     return [row for row in rows if row["value"]]
 
 
@@ -141,7 +160,7 @@ def _dental_history_rows(fields: dict[str, Any]) -> list[dict[str, str]]:
         return []
     detail = _field_value(fields, "dental_history_detail")
     return [{
-        "label": DENTAL_HISTORY_TEXT,
+        "label": "Ответ",
         "value": f"{answer} — {detail}" if detail else answer,
     }]
 
@@ -225,14 +244,14 @@ def _heart_rows(fields: dict[str, Any]) -> list[dict[str, str]]:
     value = _diseases_value(fields, "heart")
     if not value and "none" not in (fields.get("heart") or []):
         return []
-    return [{"label": DISEASES_INTRO, "value": value or "Ничего из этого нет"}]
+    return [{"label": "Заболевания", "value": value or "Ничего из этого нет"}]
 
 
 def _blood_rows(fields: dict[str, Any]) -> list[dict[str, str]]:
     value = _diseases_value(fields, "blood")
     if not value and "none" not in (fields.get("blood") or []):
         return []
-    return [{"label": "Кровь и обмен веществ", "value": value or "Ничего из этого нет"}]
+    return [{"label": "Заболевания", "value": value or "Ничего из этого нет"}]
 
 
 def _other_rows(fields: dict[str, Any]) -> list[dict[str, str]]:
@@ -245,7 +264,7 @@ def _other_rows(fields: dict[str, Any]) -> list[dict[str, str]]:
     diseases = _diseases_value(fields, "other_diseases")
     other_text = _field_value(fields, "other_disease_text")
     if diseases:
-        rows.append({"label": "Другое", "value": f"{diseases} — {other_text}" if other_text else diseases})
+        rows.append({"label": "Другое", "value": diseases})
     elif other_text:
         rows.append({"label": "Другое", "value": other_text})
     elif "none" in (fields.get("other_diseases") or []):
@@ -261,7 +280,7 @@ def sp12_sections(fields: dict[str, Any], patient: dict[str, Any], today: date) 
         if rows:
             sections.append({"id": section_id, "title": title, "rows": rows})
 
-    add("about", "Кто заполняет анкету", _about_rows(fields, patient, today))
+    add("about", "Пациент", _about_rows(fields, patient, today))
     add("exam_year", "1. Наблюдение у врача", _exam_year_rows(fields))
     add("allergy", "2. Аллергия", _allergy_rows(fields))
     add("dental_history", "3. Лечение у стоматолога раньше", _dental_history_rows(fields))

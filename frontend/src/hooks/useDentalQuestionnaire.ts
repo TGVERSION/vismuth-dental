@@ -81,6 +81,7 @@ export const useDentalQuestionnaire = (invite: DentalSession, token: string) => 
       answeredKey: string,
       kind: DentalErrorKind,
       questionKey?: string,
+      rejectedMessage?: string,
     ) => {
       try {
         const fresh = await mainApi.questionnaire.getStep(id, token);
@@ -93,7 +94,7 @@ export const useDentalQuestionnaire = (invite: DentalSession, token: string) => 
         setStep(fresh);
         setError(
           kind === 'rejected'
-            ? REJECTED_ERROR
+            ? (rejectedMessage || REJECTED_ERROR)
             : 'Анкета обновилась. Ваш ввод сохранён на экране. Проверьте ответы и отправьте ещё раз.',
         );
       } catch (reloadError) {
@@ -131,6 +132,7 @@ export const useDentalQuestionnaire = (invite: DentalSession, token: string) => 
             answer.choice?.startsWith('question:')
               ? answer.choice.slice('question:'.length)
               : undefined,
+            submitError instanceof Error ? submitError.message : undefined,
           );
           return;
         }

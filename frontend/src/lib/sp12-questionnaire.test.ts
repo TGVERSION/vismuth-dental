@@ -62,7 +62,7 @@ const step = (
 const allergyField: Sp12Field = {
   key: 'allergy',
   kind: 'single',
-  label: 'Была ли аллергия?',
+  label: 'Есть ли у вас аллергия?',
   required: true,
   options: [
     { value: 'no', label: 'Нет' },
@@ -111,7 +111,7 @@ const heartField: Sp12Field = {
 const weightField: Sp12Field = {
   key: 'child_weight',
   kind: 'number',
-  label: 'Масса тела, кг',
+  label: 'Масса тела ребёнка, кг',
   required: true,
   numeric: { min: 1, max: 200, decimals: true, unit: 'кг' },
 };
@@ -128,7 +128,7 @@ const weeksField: Sp12Field = {
 const dateField: Sp12Field = {
   key: 'child_weight_date',
   kind: 'date',
-  label: 'Дата измерения',
+  label: 'Дата измерения массы тела',
   required: true,
 };
 
@@ -374,6 +374,9 @@ describe('числа и даты', () => {
     expect(
       sp12FieldProblem(dateField, setSp12Date(EMPTY_SP12_DRAFT, dateField, '2026-12-09')),
     ).toBeNull();
+    expect(
+      sp12FieldProblem(dateField, setSp12Date(EMPTY_SP12_DRAFT, dateField, '2999-01-01')),
+    ).toEqual({ kind: 'date', message: 'Дата не может быть в будущем' });
   });
 
   it('незаконченное «24.» не ошибка ввода и уходит числом', () => {

@@ -19,6 +19,7 @@ SP12 = "sp12"
 
 STEP_ABOUT = "sp12_about"
 STEP_PATIENT = "sp12_patient"
+STEP_SEX = "sp12_sex"
 STEP_EXAM_YEAR = "sp12_exam_year"
 STEP_ALLERGY = "sp12_allergy"
 STEP_ALLERGY_REACTION = "sp12_allergy_reaction"
@@ -51,7 +52,8 @@ CONSENT_TEXT = (
 )
 
 EXAM_YEAR_QUESTION = "Наблюдаетесь у врача, лечились в больнице за последний год?"
-ALLERGY_QUESTION = "Была ли аллергия?"
+ALLERGY_QUESTION = "Есть ли у вас аллергия?"
+ALLERGY_PAPER_QUESTION = "Была ли аллергия?"
 ALLERGY_SOURCES_QUESTION = "На что была аллергия?"
 ALLERGY_REACTION_QUESTION = "Как проявлялась аллергическая реакция?"
 DENTAL_HISTORY_TEXT = "Лечение у стоматолога раньше"
@@ -183,12 +185,12 @@ ABOUT_STEP = Step(
             visible_if=("filled_by", ("representative",)),
         ),
         Field(
-            "child_weight", "number", "Масса тела, кг", required=True,
+            "child_weight", "number", "Масса тела ребёнка, кг", required=True,
             min=1, max=200, decimals=True,
             visible_if=("representative_kind", ("child_under_15",)),
         ),
         Field(
-            "child_weight_date", "date", "Дата измерения", required=True,
+            "child_weight_date", "date", "Дата измерения массы тела", required=True,
             visible_if=("representative_kind", ("child_under_15",)),
         ),
     ),
@@ -291,6 +293,18 @@ LIFESTYLE_STEP = Step(
     ),
 )
 
+SEX_STEP = Step(
+    key=STEP_SEX,
+    title="Пол пациента",
+    text="Нужен, чтобы не задавать вопросы, которые к вам не относятся.",
+    fields=(
+        Field(
+            "patient_sex", "single", "Пол пациента", required=True,
+            options=_options(("male", "Мужской"), ("female", "Женский")),
+        ),
+    ),
+)
+
 WOMEN_STEP = Step(
     key=STEP_WOMEN,
     title="Женщинам",
@@ -332,7 +346,7 @@ MEDS_1_STEP = Step(
 
 MEDS_2_STEP = Step(
     key=STEP_MEDS_2,
-    title="Лекарства · 2 из 2",
+    title="Другие лекарства",
     fields=(
         Field(
             "meds_other", "multi", "Отметьте, что принимаете",
@@ -441,14 +455,11 @@ OTHER_STEP = Step(
                     ("head_neck_radiation", "Лучевая терапия головы и шеи"),
                     ("joint_prosthesis", "Эндопротез сустава"),
                     ("herpes", "Частый герпес на губах"),
-                    ("other", "Другое"),
+                    ("other", "Другое", Detail(
+                        "text", "other_disease_text", placeholder="Что ещё")),
                 ),
                 NONE_OPTION,
             ),
-        ),
-        _text(
-            "other_disease_text", "Другое", placeholder="Что ещё",
-            visible_if=("other_diseases", ("other",)),
         ),
     ),
 )
@@ -474,6 +485,7 @@ ALL_STEPS: tuple[Step, ...] = (
     ALLERGY_REACTION_STEP,
     DENTAL_HISTORY_STEP,
     LIFESTYLE_STEP,
+    SEX_STEP,
     WOMEN_STEP,
     MEDS_1_STEP,
     MEDS_2_STEP,

@@ -93,7 +93,7 @@ def test_allergy_reaction_step_appears_only_for_yes_or_unknown():
     q = questionnaire()
     submit(q, "sp12_about", {"filled_by": "patient"})
     submit(q, "sp12_exam_year", {"exam_year": "no"})
-    submit(q, "sp12_allergy", {"allergy": "yes"})
+    submit(q, "sp12_allergy", {"allergy": "yes", "allergy_sources": ["penicillins"]})
     descriptor = build_sp12_descriptor(q)
 
     assert descriptor.step_key == "sp12_allergy_reaction"
@@ -187,9 +187,9 @@ def test_other_step_has_disease_text_visible_on_other_option():
         {"value": "now", "label": "Сейчас"}, {"value": "past", "label": "В прошлом"},
     ]
     assert "other" in diseases
-    assert fields["other_disease_text"]["visible_if"] == {
-        "key": "other_diseases", "in": ["other"],
-    }
+    assert diseases["other"]["detail"]["key"] == "other_disease_text"
+    assert diseases["other"]["detail"]["placeholder"] == "Что ещё"
+    assert "other_disease_text" not in fields
 
 
 def test_confirm_step_carries_consent_text():
@@ -237,6 +237,17 @@ def test_dental_metadata_matches_contract_example():
     }
     assert dental["answers"]["fields"]["exam_year"] == "no"
     assert dental["answers"]["completed_steps"] == dental["completed_steps"]
+
+
+def test_confirm_descriptor_contains_review_for_checking_answers():
+    q = questionnaire()
+    while q.current_step != "sp12_confirm":
+        submit(q, q.current_step, MINIMAL_FIELDS[q.current_step])
+    descriptor = build_sp12_descriptor(q)
+    assert descriptor.step_key == "sp12_confirm"
+    review = descriptor.dental["sp12_review"]
+    assert any(section["id"] == "about" for section in review)
+    assert any(section["id"] == "medications" for section in review)
 
 
 def test_done_descriptor_finalizes_questionnaire():

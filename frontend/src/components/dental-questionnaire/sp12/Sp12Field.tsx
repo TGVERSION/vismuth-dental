@@ -16,6 +16,7 @@ import {
   type Sp12Draft,
   type Sp12Problem,
 } from '@/lib/sp12-questionnaire';
+import { toDateInputValue } from '@/lib/questionnaire';
 import { Sp12OptionList } from './Sp12OptionList';
 
 /** Запись черновика: значение или функция от текущего черновика. */
@@ -30,6 +31,8 @@ interface FieldProps {
   problem: Sp12Problem | null;
   disabled: boolean;
   setDraft: Sp12DraftWriter;
+  /** Пункт «Ничего из этого нет» уже вынесен в нижнюю кнопку. */
+  hideExclusive?: boolean;
 }
 
 const FIELD_INPUT_CLASS = 'q-field w-full';
@@ -51,7 +54,7 @@ const Sp12DetailField = ({
   const label = detail.label ?? detail.placeholder ?? 'Уточнение';
 
   return (
-    <div className="ml-4 flex min-w-0 flex-col gap-2 border-l-2 border-[var(--ui-color-alabaster-500)] pl-3">
+    <div className="ml-4 flex min-w-0 flex-col gap-2 border-l-2 border-[var(--ui-color-alabaster-500)] pb-3 pl-3">
       {detail.label ? (
         <p className="text-sm text-[var(--q-muted)]">{detail.label}</p>
       ) : null}
@@ -102,6 +105,7 @@ export const Sp12FieldControl = ({
   problem,
   disabled,
   setDraft,
+  hideExclusive = false,
 }: FieldProps) => {
   const titleId = `sp12-field-${field.key}`;
   const errorId = `sp12-problem-${field.key}`;
@@ -160,6 +164,7 @@ export const Sp12FieldControl = ({
                 : chooseSp12Single(current, field, value),
             )
           }
+          hideExclusive={hideExclusive}
           renderDetail={renderDetail}
         />
       ) : null}
@@ -235,6 +240,11 @@ export const Sp12FieldControl = ({
           aria-labelledby={titleId}
           aria-invalid={Boolean(problem)}
           aria-describedby={describedBy}
+          max={
+            field.key === 'birth_date' || field.key === 'child_weight_date'
+              ? toDateInputValue(new Date())
+              : undefined
+          }
           onChange={(event) =>
             setDraft((current) =>
               setSp12Date(current, field, event.target.value),

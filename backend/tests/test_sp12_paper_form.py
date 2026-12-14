@@ -37,6 +37,15 @@ def form(answers=None, today=TODAY):
     return build_sp12_paper_form(answers, sp12_patient(questionnaire(), answers), today=today)
 
 
+def form_adult(answers=None, today=TODAY):
+    """Богатые ответы взрослого пациента: блок «Женщинам» применим."""
+    if answers is None:
+        rich = {**RICH_ANSWERS, "sp12_about": {"filled_by": "patient"}}
+        q = walk(questionnaire(), rich)
+        answers = sp12_answers(q)
+    return build_sp12_paper_form(answers, sp12_patient(questionnaire(), answers), today=today)
+
+
 def item_map(items):
     return {item["value"]: item for item in items}
 
@@ -149,7 +158,7 @@ def test_element_14_lifestyle_three_rows_with_exact_labels():
 
 
 def test_element_15_women_pregnancy_weeks_and_breastfeeding():
-    women = form()["blocks"]["women"]
+    women = form_adult()["blocks"]["women"]
 
     assert women == {"pregnancy": "yes", "weeks": "12", "breastfeeding": "yes"}
 
@@ -282,12 +291,16 @@ def test_elements_33_44_risk_page_is_prefilled_but_measurements_left_blank():
     assert "эликвис" in rows["bleeding"]
     assert "инфаркт (2019)" in rows["heart"]
     assert "B12" not in rows["allergic"]
-    assert "беременность, 12 нед." in rows["pregnancy"]
+    # У ребёнка до 15 лет блока «Женщинам» нет; у взрослой пациентки — есть.
+    assert "беременность" not in rows["pregnancy"].lower()
+    assert assessment["pregnancy"] == "no"
+    adult_rows = {row["id"]: row for row in form_adult()["blocks"]["risk_page"]["risks"]}
+    assert "беременность, 12 нед." in adult_rows["pregnancy"]["basis"]
+    assert adult_rows["pregnancy"]["assessment"] == "yes"
     assert "эпилепсия" in rows["neuro"].lower()
     # «Есть/нет» тоже предзаполняются: врач только проверяет.
     assert assessment["allergic"] == "yes"
     assert assessment["heart"] == "yes"
-    assert assessment["pregnancy"] == "yes"
     assert assessment["neuro"] == "yes"
 
     # Измерения и решения врача не заполняются автоматически.

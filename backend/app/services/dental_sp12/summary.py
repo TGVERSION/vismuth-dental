@@ -103,9 +103,9 @@ def _about_rows(fields: dict[str, Any], patient: dict[str, Any], today: date) ->
         rows.append({"label": "Кем приходится",
                      "value": _field_value(fields, "representative_relation")})
         if fields.get("representative_kind") == "child_under_15":
-            rows.append({"label": "Масса тела, кг",
+            rows.append({"label": "Масса тела ребёнка, кг",
                          "value": _field_value(fields, "child_weight")})
-            rows.append({"label": "Дата измерения",
+            rows.append({"label": "Дата измерения массы тела",
                          "value": _field_value(fields, "child_weight_date")})
     return [row for row in rows if row["value"]]
 

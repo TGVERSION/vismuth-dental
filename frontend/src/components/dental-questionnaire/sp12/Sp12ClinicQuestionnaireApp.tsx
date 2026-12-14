@@ -6,13 +6,14 @@ import { brandStyle } from '@/lib/branding';
 import { clinicBranding } from '@/lib/questionnaire';
 import { QuestionnaireStub } from '@/components/questionnaire/QuestionnaireStub';
 import { QuestionnaireThemeProvider } from '@/components/questionnaire/QuestionnaireTheme';
-import { WelcomeScreen } from '@/components/questionnaire/WelcomeScreen';
 import { Sp12QuestionnaireApp } from './Sp12QuestionnaireApp';
+import { Sp12WelcomeScreen } from './Sp12WelcomeScreen';
 
 /**
  * Общая ссылка стоматологической анкеты sp12 (`/q/d.{slug}`).
- * Старт — как у общей анкеты: пациент сам вводит ФИО и дату рождения на
- * первом шаге (`sp12_patient`), дальше открывается официальный вкладыш.
+ * Пациент видит приветствие СП12, проходит вкладыш; ФИО и дата рождения
+ * вводятся в конце, перед подтверждением, а для мужчин/детей блок
+ * «Женщинам» не показывается.
  */
 export function Sp12ClinicQuestionnaireApp({
   slug,
@@ -48,7 +49,7 @@ export function Sp12ClinicQuestionnaireApp({
           ) : flow.block && !flow.isResuming ? (
             <QuestionnaireStub state={flow.block} clinic={clinic} />
           ) : clinic ? (
-            <WelcomeScreen
+            <Sp12WelcomeScreen
               clinic={clinic}
               isStarting={flow.isStarting || flow.isResuming}
               error={flow.startError}

@@ -20,6 +20,8 @@ interface Props {
   onChange: (value: string) => void;
   /** Вложенное уточнение: без белой карточки, с отступом под вариантом. */
   flat?: boolean;
+  /** Пункт «Ничего из этого нет» уже вынесен в нижнюю кнопку — не дублировать. */
+  hideExclusive?: boolean;
   /** Уточнение прямо под выбранным вариантом (а не в конце списка). */
   renderDetail?: (value: string) => ReactNode;
 }
@@ -37,14 +39,18 @@ export const Sp12OptionList = ({
   name,
   onChange,
   flat = false,
+  hideExclusive = false,
   renderDetail,
 }: Props) => {
-  if (options.length === 0) return null;
+  const shown = hideExclusive
+    ? options.filter((option) => !option.exclusive)
+    : options;
+  if (shown.length === 0) return null;
 
   if (multiple)
     return (
       <div className={flat ? 'flex flex-col' : 'overflow-hidden rounded-2xl bg-white'}>
-        {options.map((option) => (
+        {shown.map((option) => (
           <div
             key={option.value}
             className="border-t border-[var(--ui-color-alabaster-500)] first:border-t-0"
@@ -64,7 +70,7 @@ export const Sp12OptionList = ({
 
   return (
     <div className={flat ? 'flex flex-col' : 'overflow-hidden rounded-2xl bg-white'}>
-      {options.map((option) => {
+      {shown.map((option) => {
         const checked = selected.includes(option.value);
         return (
           <div

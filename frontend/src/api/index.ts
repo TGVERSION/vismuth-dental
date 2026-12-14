@@ -765,6 +765,12 @@ export interface QuestionnaireStep {
     }[];
     page?: { kind: 'health' | 'details'; current: number; total: number };
     review?: DoctorQuestionnaireStructured;
+    /** sp12: сводка ответов на шаге подтверждения. */
+    sp12_review?: {
+      id: string;
+      title: string;
+      rows: { label: string; value: string }[];
+    }[];
     /** sp12: пройденные шаги. */
     completed_steps?: string[];
     /** sp12: пациент из персональной ссылки. */

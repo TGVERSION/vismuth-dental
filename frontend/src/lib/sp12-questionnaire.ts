@@ -466,8 +466,7 @@ const parseDecimal = (value: string): number | null => {
 };
 
 /** Реальная дата `YYYY-MM-DD`: 31 февраля не проходит. */
-export const isSp12Date = (value: string): boolean => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+export const isSp12Date = (value: string): boolean => {  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -510,6 +509,13 @@ const numberProblem = (
  * Чего не хватает в видимом поле. Скрытые (`visible_if`) поля не проверяются:
  * пациент мог выбрать «Нет» и не заполнять уточнение.
  */
+const localTodayIso = (): string => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
 export const sp12FieldProblem = (
   field: Sp12Field,
   draft: Sp12Draft,
@@ -548,9 +554,13 @@ export const sp12FieldProblem = (
         return field.required
           ? { kind: 'empty', message: 'Укажите дату' }
           : null;
-      return isSp12Date(text)
-        ? null
-        : { kind: 'date', message: 'Укажите дату' };
+      if (!isSp12Date(text)) return { kind: 'date', message: 'Укажите дату' };
+      if (
+        (field.key === 'birth_date' || field.key === 'child_weight_date') &&
+        text > localTodayIso()
+      )
+        return { kind: 'date', message: 'Дата не может быть в будущем' };
+      return null;
     }
   }
 };

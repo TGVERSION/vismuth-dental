@@ -107,6 +107,8 @@ def _build_invite(
     ensure_clinic_subscription_active(clinic)
 
     dental_form = getattr(clinic, "dental_form", "standard") or "standard"
+    if birth_date is not None and birth_date > date.today():
+        raise _bad_request(InviteInputError("Дата рождения не может быть в будущем"))
     if dental_form == "sp12":
         if birth_date is None:
             raise _bad_request(InviteInputError("Укажите дату рождения"))

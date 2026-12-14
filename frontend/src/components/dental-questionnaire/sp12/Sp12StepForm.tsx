@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { QuestionnaireStep, QuestionnaireStepAnswer } from '@/api';
 import {
   buildSp12Answer,
@@ -18,6 +19,7 @@ import { Sp12FieldControl } from './Sp12Field';
 import { Sp12ExamYear } from './Sp12ExamYear';
 import { Sp12Lifestyle } from './Sp12Lifestyle';
 import { Sp12MedsStart } from './Sp12MedsStart';
+import { Sp12Review } from './Sp12Review';
 
 interface Props {
   step: QuestionnaireStep;
@@ -45,6 +47,7 @@ export const Sp12StepForm = ({
 }: Props) => {
   const fields = sp12StepFields(step);
   const { draft, setDraft, restored } = useSp12Draft(questionnaireId, step);
+  const [showProblems, setShowProblems] = useState(false);
   const visible = fields.filter((field) => isSp12FieldVisible(field, draft));
   // Чекбоксные экраны: пустой чекбокс — это «нет», поэтому «Далее» доступна
   // сразу, без обязательного выбора.
@@ -75,7 +78,19 @@ export const Sp12StepForm = ({
   );
 
   const handleNext = () => {
-    if (!restored || !canSubmit || isSubmitting) return;
+    if (!restored || isSubmitting) return;
+    if (!canSubmit) {
+      // Кнопка теперь всегда нажимается: показываем, что именно не заполнено,
+      // и прокручиваем к первой ошибке — иначе на длинном шаге непонятно,
+      // почему «Далее» ничего не делает.
+      setShowProblems(true);
+      window.setTimeout(() => {
+        document
+          .querySelector<HTMLElement>('[role="alert"]')
+          ?.scrollIntoView({ block: 'center' });
+      }, 0);
+      return;
+    }
     const answer = buildSp12Answer(step.step_key, fields, draft);
     if (checkboxStep) {
       // Не отмечено = нет. Сервер ждёт явные yes/no на этих шагах.
@@ -106,6 +121,9 @@ export const Sp12StepForm = ({
 
   const body = (
     <>
+      {step.step_key === 'sp12_confirm' && step.dental?.sp12_review ? (
+        <Sp12Review sections={step.dental.sp12_review} />
+      ) : null}
       {step.text ? (
         <p className="text-base leading-snug whitespace-pre-line">
           {step.text}
@@ -152,9 +170,16 @@ export const Sp12StepForm = ({
               key={field.key}
               field={field}
               draft={draft}
-              problem={problem && problem.kind !== 'empty' ? problem : null}
+              problem={
+                problem && (problem.kind !== 'empty' || showProblems)
+                  ? problem
+                  : null
+              }
               disabled={isSubmitting || !restored}
               setDraft={setDraft}
+              hideExclusive={
+                quickNone && (field.options ?? []).some((option) => option.exclusive)
+              }
             />
           );
         })
@@ -176,7 +201,6 @@ export const Sp12StepForm = ({
         <DentalButton
           onClick={handleNext}
           isBusy={isSubmitting || !restored}
-          disabled={!canSubmit}
         >
           {label}
         </DentalButton>

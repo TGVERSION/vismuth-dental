@@ -26,7 +26,7 @@ from typing import Any
 from .flow import Sp12Answers
 from .risk_page import build_sp12_risk_page
 from .questions import (
-    ALLERGY_QUESTION,
+    ALLERGY_PAPER_QUESTION,
     ALLERGY_REACTION_QUESTION,
     ALLERGY_SOURCES_QUESTION,
     CONSENT_TEXT,
@@ -177,7 +177,7 @@ def _allergy_block(fields: dict[str, Any]) -> dict[str, Any]:
         for option in FIELDS["allergy_reaction"].options
     ]
     return {
-        "question": ALLERGY_QUESTION,
+        "question": ALLERGY_PAPER_QUESTION,
         "sources_question": ALLERGY_SOURCES_QUESTION,
         "reaction_question": ALLERGY_REACTION_QUESTION,
         "answer": _field_value(fields, "allergy"),

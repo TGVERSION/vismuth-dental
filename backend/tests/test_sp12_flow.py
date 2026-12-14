@@ -36,7 +36,10 @@ def test_allergy_branch_adds_reaction_step(answer, has_reaction):
     q = questionnaire()
     submit(q, "sp12_about", {"filled_by": "patient"})
     submit(q, "sp12_exam_year", {"exam_year": "no"})
-    submit(q, "sp12_allergy", {"allergy": answer})
+    payload = {"allergy": answer}
+    if answer == "yes":
+        payload["allergy_sources"] = ["penicillins"]
+    submit(q, "sp12_allergy", payload)
 
     route = sp12_route(sp12_answers(q))
     assert ("sp12_allergy_reaction" in route) is has_reaction
@@ -72,8 +75,8 @@ def test_full_route_with_all_branches_completes_and_preserves_answers():
 
     assert q.status == "completed"
     assert q.current_step == "done"
-    assert answers.revision == 13
-    assert len(answers.completed_steps) == 13
+    assert answers.revision == 12
+    assert len(answers.completed_steps) == 12
     assert q.completed_at is not None
     assert q.processing_status == "done"
     assert answers.fields["birth_date"] == "1980-02-03"
@@ -223,14 +226,16 @@ def test_invisible_fields_are_dropped_instead_of_saved():
 # --- остальные шаги --------------------------------------------------------
 
 
-def test_optional_allergy_sources_may_be_empty_but_values_are_checked():
+def test_allergy_yes_requires_a_source_and_unknown_sources_are_checked():
     q = questionnaire()
     submit(q, "sp12_about", {"filled_by": "patient"})
     submit(q, "sp12_exam_year", {"exam_year": "no"})
 
-    submit(q, "sp12_allergy", {"allergy": "yes"})
-    assert sp12_answers(q).fields["allergy"] == "yes"
-    assert "allergy_sources" not in sp12_answers(q).fields
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_allergy", {"allergy": "yes"})
+    # «Не знаю» — источник можно не выбирать.
+    submit(q, "sp12_allergy", {"allergy": "unknown"})
+    assert sp12_answers(q).fields["allergy"] == "unknown"
 
     with pytest.raises(Sp12AnswerError):
         submit(q, "sp12_allergy", {"allergy": "yes", "allergy_sources": ["unknown"]})
@@ -587,3 +592,104 @@ def test_female_and_unknown_name_keep_women_step():
 
     unknown = questionnaire(patient_first_name="Саша", patient_middle_name=None)
     assert "sp12_women" in sp12_route(sp12_answers(unknown))
+
+
+def test_child_under_15_does_not_get_women_step():
+    q = questionnaire()
+    submit(q, "sp12_about", {
+        "filled_by": "representative",
+        "representative_kind": "child_under_15",
+        "representative_name": "Иванова Анна",
+        "representative_relation": "мать",
+        "child_weight": "24",
+        "child_weight_date": "2026-11-01",
+    })
+    assert "sp12_women" not in sp12_route(sp12_answers(q))
+
+
+def test_general_link_asks_sex_before_women_and_skips_for_male():
+    def anonymous():
+        return questionnaire(
+            patient_last_name=None,
+            patient_first_name=None,
+            patient_middle_name=None,
+            dental_answers={
+                "variant": "sp12", "version": 1,
+                "fields": {"birth_date": "1990-01-01"},
+                "completed_steps": [], "revision": 0,
+                "patient_name_known": False,
+            },
+        )
+
+    q = anonymous()
+    submit(q, "sp12_about", {"filled_by": "patient"})
+    submit(q, "sp12_exam_year", {"exam_year": "no"})
+    submit(q, "sp12_allergy", {"allergy": "no"})
+    submit(q, "sp12_dental_history", {"dental_history": "none"})
+    submit(q, "sp12_lifestyle", {"smoking": "no", "alcohol": "no", "drugs": "no"})
+    assert q.current_step == "sp12_sex"
+    assert "sp12_women" in sp12_route(sp12_answers(q))
+
+    submit(q, "sp12_sex", {"patient_sex": "male"})
+    assert "sp12_women" not in sp12_route(sp12_answers(q))
+    assert q.current_step == "sp12_meds_1"
+
+    q = anonymous()
+    for step, fields in [
+        ("sp12_about", {"filled_by": "patient"}),
+        ("sp12_exam_year", {"exam_year": "no"}),
+        ("sp12_allergy", {"allergy": "no"}),
+        ("sp12_dental_history", {"dental_history": "none"}),
+        ("sp12_lifestyle", {"smoking": "no", "alcohol": "no", "drugs": "no"}),
+        ("sp12_sex", {"patient_sex": "female"}),
+    ]:
+        submit(q, step, fields)
+    assert q.current_step == "sp12_women"
+
+
+def test_future_birth_date_is_rejected():
+    q = questionnaire(
+        current_step="sp12_patient",
+        dental_answers={
+            "variant": "sp12", "version": 1, "fields": {},
+            "completed_steps": [], "revision": 0,
+            "patient_name_known": False,
+        },
+    )
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_patient", {
+            "patient_last_name": "Петров", "patient_first_name": "Иван",
+            "patient_middle_name": "Иванович", "birth_date": "2999-01-01",
+        })
+
+
+def test_selected_details_must_be_filled():
+    q = questionnaire()
+    submit(q, "sp12_about", {"filled_by": "patient"})
+    submit(q, "sp12_exam_year", {"exam_year": "no"})
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_allergy", {
+            "allergy": "yes", "allergy_sources": ["other_drugs"],
+        })
+    submit(q, "sp12_allergy", {
+        "allergy": "yes", "allergy_sources": ["other_drugs"],
+        "allergy_other_drugs": "Аспирин",
+    })
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_allergy_reaction", {})
+    submit(q, "sp12_allergy_reaction", {"allergy_reaction": ["rash_itch"]})
+    submit(q, "sp12_dental_history", {"dental_history": "none"})
+    submit(q, "sp12_lifestyle", {"smoking": "no", "alcohol": "no", "drugs": "no"})
+    submit(q, "sp12_women", {"pregnancy": "no", "breastfeeding": "no"})
+    submit(q, "sp12_meds_1", {"takes_meds": "yes"})
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_meds_2", {"meds_other": ["antidepressants"]})
+    submit(q, "sp12_meds_2", {
+        "meds_other": ["antidepressants"], "meds_antidepressants_name": "Сертралин",
+    })
+    submit(q, "sp12_heart", {"heart": ["none"]})
+    submit(q, "sp12_blood", {"blood": ["none"]})
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_other", {
+            "breathing": ["none"], "other_diseases": ["other"],
+        })

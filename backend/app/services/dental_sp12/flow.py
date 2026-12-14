@@ -32,6 +32,7 @@ from .questions import (
     STEP_CONFIRM,
     STEP_DONE,
     STEP_PATIENT,
+    STEP_SEX,
     STEPS,
     Detail,
     Field,
@@ -106,11 +107,38 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
     return answers
 
 
+def _is_child_under_15(answers: Sp12Answers) -> bool:
+    """Анкету заполняет законный представитель ребёнка до 15 лет."""
+    return (
+        answers.fields.get("filled_by") == "representative"
+        and answers.fields.get("representative_kind") == "child_under_15"
+    )
+
+
+def _women_applicable(answers: Sp12Answers) -> bool:
+    """Блок «Женщинам» не нужен мужчинам и детям до 15 лет."""
+    return answers.patient_sex != "male" and not _is_child_under_15(answers)
+
+
+def _needs_sex_step(answers: Sp12Answers) -> bool:
+    """В общей ссылке ФИО вводится в конце, поэтому пол спрашиваем заранее.
+
+    Для персональной ссылки пол уже известен по ФИО; для ребёнка до 15 лет
+    блок «Женщинам» всё равно не показываем — спрашивать пол не нужно.
+    """
+    return (
+        not answers.patient_name_known
+        and answers.patient_sex not in {"male", "female"}
+        and not _is_child_under_15(answers)
+    )
+
+
 def sp12_route(answers: Sp12Answers) -> list[str]:
-    """Фактический маршрут по уже данным ответам (11–14 шагов).
+    """Фактический маршрут по уже данным ответам (11–15 шагов).
 
     У общей ссылки ФИО и дата рождения спрашиваются в конце — перед
-    подтверждением, чтобы не заставлять пациента вводить их на первом экране.
+    подтверждением. Пол в ней неизвестен до конца, поэтому перед блоком
+    «Женщинам» задаётся один короткий вопрос о поле (если это не ребёнок).
     """
     route = [STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY]
     # Ветка «аллергия» проверяется по ключу поля, а не по ключу шага.
@@ -120,8 +148,10 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
         "sp12_dental_history",
         "sp12_lifestyle",
     ])
-    # Мужчинам блок «Женщинам» не показываем: пол определён по ФИО.
-    if answers.patient_sex != "male":
+    if _needs_sex_step(answers):
+        route.append(STEP_SEX)
+    # Мужчинам и детям до 15 лет блок «Женщинам» не показываем.
+    if _women_applicable(answers):
         route.append("sp12_women")
     route.append("sp12_meds_1")
     if answers.fields.get("takes_meds") == "yes":
@@ -239,7 +269,7 @@ def _parse_date(field: Field, value: Any, today: date) -> str:
         ) from None
     if parsed.strftime(_DATE_FORMAT) != raw:
         raise Sp12AnswerError(f"Поле «{label}»: дата в формате ГГГГ-ММ-ДД")
-    if field.key == "child_weight_date" and parsed > today:
+    if field.key in {"child_weight_date", BIRTH_DATE_KEY} and parsed > today:
         raise Sp12AnswerError(f"Поле «{label}»: дата не может быть в будущем")
     return raw
 
@@ -382,7 +412,51 @@ def _validate_step(
             value = _parse_detail(detail, submitted.get(detail.key))
             if value is not None:
                 parsed[detail.key] = value
+    _validate_consistency(step.key, previous_fields, parsed)
     return parsed
+
+
+def _validate_consistency(
+    step_key: str,
+    previous_fields: dict[str, Any],
+    parsed: dict[str, Any],
+) -> None:
+    """Связи между полями шага: выбранный пункт должен быть уточнён."""
+    def text(value: Any) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
+    if step_key == "sp12_allergy":
+        allergy = parsed.get("allergy")
+        sources = parsed.get("allergy_sources") or []
+        if allergy == "yes" and not sources:
+            raise Sp12AnswerError(
+                "Выберите, на что была аллергия, или вернитесь и укажите «Не знаю»",
+            )
+        details = {
+            "other_drugs": ("allergy_other_drugs", "Какие лекарства"),
+            "dental_anesthesia": ("allergy_anesthesia", "Какая анестезия"),
+            "antiseptic": ("allergy_antiseptic", "Какой антисептик"),
+            "products_other": ("allergy_products", "Что именно"),
+        }
+        for option, (detail_key, label) in details.items():
+            if option in sources and not text(parsed.get(detail_key)):
+                raise Sp12AnswerError(f"Уточните: «{label}»")
+
+    if step_key == "sp12_allergy_reaction":
+        if previous_fields.get("allergy") == "yes" and not parsed.get("allergy_reaction"):
+            raise Sp12AnswerError("Отметьте, как проявлялась аллергия")
+
+    if step_key == "sp12_other":
+        if "other" in (parsed.get("other_diseases") or []) and not text(
+            parsed.get("other_disease_text"),
+        ):
+            raise Sp12AnswerError("Уточните, какие ещё заболевания")
+
+    if step_key == "sp12_meds_2":
+        if "antidepressants" in (parsed.get("meds_other") or []) and not text(
+            parsed.get("meds_antidepressants_name"),
+        ):
+            raise Sp12AnswerError("Укажите название антидепрессанта")
 
 
 def _missing_required(fields: dict[str, Any], patient_sex: str | None = None) -> str | None:
@@ -497,6 +571,12 @@ def apply_sp12_answer(
     merged.update(parsed)
     name_known = previous.patient_name_known
     patient_sex = previous.patient_sex
+    if step_key == STEP_SEX:
+        chosen = parsed.get("patient_sex")
+        if chosen in {"male", "female"}:
+            patient_sex = chosen
+        # Пол хранится в ответах отдельным полем, а не в плоской карте.
+        merged.pop("patient_sex", None)
     if step_key == STEP_PATIENT:
         # Общая ссылка: ФИО и дата рождения вводятся пациентом один раз и
         # сохраняются в шапке анкеты; в плоской карте они больше не нужны.
@@ -504,12 +584,13 @@ def apply_sp12_answer(
         questionnaire.patient_first_name = str(parsed.get("patient_first_name") or "").strip() or None
         questionnaire.patient_middle_name = str(parsed.get("patient_middle_name") or "").strip() or None
         name_known = True
-        # Пол определяем по введённому ФИО; если не получилось — оставляем
-        # прежнее значение/неизвестность, чтобы не скрыть женские вопросы.
-        patient_sex = infer_patient_sex(
-            questionnaire.patient_first_name,
-            questionnaire.patient_middle_name,
-        ) or patient_sex
+        # Пол определяем по введённому ФИО, только если его ещё не указали
+        # явно (в общей ссылке вопрос о поле идёт раньше).
+        if patient_sex is None:
+            patient_sex = infer_patient_sex(
+                questionnaire.patient_first_name,
+                questionnaire.patient_middle_name,
+            )
     new_route = sp12_route(Sp12Answers(
         fields=merged,
         patient_name_known=name_known,
@@ -642,8 +723,9 @@ def _dental_metadata(
     route: list[str],
     current: str,
     editable: list[str],
+    review: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    return {
+    data = {
         "form": SP12,
         "revision": answers.revision,
         "completed_steps": list(answers.completed_steps),
@@ -658,6 +740,9 @@ def _dental_metadata(
             "completed_steps": list(answers.completed_steps),
         },
     }
+    if review is not None:
+        data["sp12_review"] = review
+    return data
 
 
 def build_sp12_descriptor(questionnaire: Any) -> StepDescriptor:
@@ -687,8 +772,18 @@ def build_sp12_descriptor(questionnaire: Any) -> StepDescriptor:
         current = missing
     step = STEPS[current]
     editable = editable_steps(questionnaire, answers, current)
+    review = None
+    if current == STEP_CONFIRM:
+        # Сводка для проверки перед подтверждением — те же разделы, что
+        # увидит врач; собираем по текущим ответам без завершения анкеты.
+        from .summary import sp12_sections
+
+        review = sp12_sections(
+            answers.fields, patient, datetime.now(timezone.utc).date(),
+        )
     metadata = _dental_metadata(
         questionnaire, answers, patient, route, current, editable,
+        review=review,
     )
     return StepDescriptor(
         step_key=step.key,

@@ -18,6 +18,14 @@ def summarized():
     return q, answers, q.structured
 
 
+def summarized_adult():
+    """Те же богатые ответы, но заполняет взрослая пациентка."""
+    rich = {**RICH_ANSWERS, "sp12_about": {"filled_by": "patient"}}
+    q = walk(questionnaire(), rich)
+    answers = sp12_answers(q)
+    return q, answers, q.structured
+
+
 def test_structured_has_protocol_keys_and_sp12_card():
     q, _, structured = summarized()
 
@@ -40,7 +48,7 @@ def test_paper_form_and_summary_are_deterministic():
 
 
 def test_sections_follow_file_order():
-    _, _, structured = summarized()
+    _, _, structured = summarized_adult()
 
     assert [section["id"] for section in structured["sp12"]["sections"]] == [
         "about", "exam_year", "allergy", "dental_history", "lifestyle",
@@ -60,8 +68,8 @@ def test_about_section_describes_representative_and_child():
     assert rows["Кто представитель"] == "Ребёнок до 15 лет"
     assert rows["ФИО законного представителя"] == "Иванова Анна Алексеевна"
     assert rows["Кем приходится"] == "мать"
-    assert rows["Масса тела, кг"] == "24.5"
-    assert rows["Дата измерения"] == "2026-11-01"
+    assert rows["Масса тела ребёнка, кг"] == "24.5"
+    assert rows["Дата измерения массы тела"] == "2026-11-01"
     assert "законный представитель" in structured["about"]
     assert "ребёнок " in structured["about"] and " лет" in structured["about"]
     assert "масса 24.5 кг" in structured["about"]
@@ -98,7 +106,7 @@ def test_medications_protocol_field_lists_thinners_and_dose():
 
 
 def test_life_anamnesis_includes_all_sections_text():
-    _, _, structured = summarized()
+    _, _, structured = summarized_adult()
     life = structured["life_anamnesis"]
 
     assert "Наблюдение у врача: да — кардиолог, ГБ № 2" in life
@@ -112,7 +120,7 @@ def test_life_anamnesis_includes_all_sections_text():
 
 
 def test_important_contains_red_flags_from_contract():
-    _, _, structured = summarized()
+    _, _, structured = summarized_adult()
     important = structured["important"]
 
     assert structured["important_facts"] == important

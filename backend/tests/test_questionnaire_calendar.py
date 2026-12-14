@@ -63,3 +63,35 @@ def test_doctor_calendar_uses_own_visibility_and_appointment_day(monkeypatch):
             return SimpleNamespace(scalars=lambda: [])
     assert asyncio.run(questionnaires.appointment_dates(date_from=date(2026, 11, 1), name=None,
                                                        current_user=None, db=DB())) == []
+
+
+def test_doctor_list_and_calendar_can_exclude_dental(monkeypatch):
+    from app.routers import questionnaires
+    member = SimpleNamespace(id=uuid4(), clinic_id=uuid4())
+    async def membership(*args):
+        return member
+    monkeypatch.setattr(questionnaires, 'get_active_doctor_membership', membership)
+
+    class ListDB:
+        async def execute(self, stmt):
+            compiled = stmt.compile(dialect=postgresql.dialect())
+            query = str(compiled)
+            assert 'questionnaire.kind !=' in query
+            assert 'dental' in compiled.params.values()
+            return SimpleNamespace(all=lambda: [])
+
+    assert asyncio.run(questionnaires.list_questionnaires(
+        name=None, date_filter=None, visit_type=None, code=None,
+        exclude_dental=True, current_user=None, db=ListDB(),
+    )) == []
+
+    class DatesDB:
+        async def execute(self, stmt):
+            compiled = stmt.compile(dialect=postgresql.dialect())
+            assert 'questionnaire.kind !=' in str(compiled)
+            assert 'dental' in compiled.params.values()
+            return SimpleNamespace(scalars=lambda: [])
+
+    assert asyncio.run(questionnaires.appointment_dates(
+        date_from=None, name=None, exclude_dental=True, current_user=None, db=DatesDB(),
+    )) == []

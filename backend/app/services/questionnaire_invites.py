@@ -23,6 +23,7 @@ from ..models.clinic import Clinic
 from ..models.questionnaire import Questionnaire
 from .dental.flow import FIRST_STEP as DENTAL_FIRST_STEP, DentalAnswers, GroupAnswer
 from .dental_sp12.flow import Sp12Answers
+from .dental_sp12.gender import infer_patient_sex
 from .dental_sp12.questions import BIRTH_DATE_KEY as SP12_BIRTH_DATE_KEY
 from .dental_sp12.questions import FIRST_STEP as SP12_FIRST_STEP
 from .questionnaire_limits import ensure_clinic_subscription_active, hash_session_token
@@ -112,6 +113,7 @@ def _build_invite(
         current_step = SP12_FIRST_STEP
         dental_answers = Sp12Answers(
             fields={SP12_BIRTH_DATE_KEY: birth_date.isoformat()},
+            patient_sex=infer_patient_sex(first, middle),
         ).model_dump()
     else:
         current_step = DENTAL_FIRST_STEP

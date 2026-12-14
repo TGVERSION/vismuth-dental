@@ -22,6 +22,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field as PydanticField, ValidationError
 
 from ..questionnaire_step import StepDescriptor
+from .gender import infer_patient_sex
 from .questions import (
     BIRTH_DATE_KEY,
     FIRST_STEP,
@@ -67,6 +68,7 @@ class Sp12Answers(BaseModel):
     completed_steps: list[str] = PydanticField(default_factory=list)
     revision: int = 0
     patient_name_known: bool = True
+    patient_sex: str | None = None
 
 
 def sp12_answers(questionnaire: Any) -> Sp12Answers:
@@ -75,7 +77,7 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
     if not isinstance(raw, dict):
         return Sp12Answers()
     try:
-        return Sp12Answers.model_validate({**raw, "variant": SP12})
+        answers = Sp12Answers.model_validate({**raw, "variant": SP12})
     except ValidationError:
         fields = {
             key: value
@@ -87,8 +89,21 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
             revision = int(raw.get("revision") or 0)
         except (TypeError, ValueError):
             revision = 0
-        return Sp12Answers(fields=fields, completed_steps=completed, revision=revision,
-                           patient_name_known=bool(raw.get("patient_name_known", True)))
+        answers = Sp12Answers(
+            fields=fields, completed_steps=completed, revision=revision,
+            patient_name_known=bool(raw.get("patient_name_known", True)),
+            patient_sex=raw.get("patient_sex") if raw.get("patient_sex") in {"male", "female"} else None,
+        )
+    if answers.patient_sex is None:
+        # Старые ссылки и общая ссылка: пол могли не сохранить в JSON — тогда
+        # определяем по ФИО из шапки анкеты (если оно уже известно).
+        inferred = infer_patient_sex(
+            getattr(questionnaire, "patient_first_name", None),
+            getattr(questionnaire, "patient_middle_name", None),
+        )
+        if inferred is not None:
+            answers = answers.model_copy(update={"patient_sex": inferred})
+    return answers
 
 
 def sp12_route(answers: Sp12Answers) -> list[str]:
@@ -104,9 +119,11 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
     route.extend([
         "sp12_dental_history",
         "sp12_lifestyle",
-        "sp12_women",
-        "sp12_meds_1",
     ])
+    # Мужчинам блок «Женщинам» не показываем: пол определён по ФИО.
+    if answers.patient_sex != "male":
+        route.append("sp12_women")
+    route.append("sp12_meds_1")
     if answers.fields.get("takes_meds") == "yes":
         route.append("sp12_meds_2")
     route.extend([
@@ -368,9 +385,9 @@ def _validate_step(
     return parsed
 
 
-def _missing_required(fields: dict[str, Any]) -> str | None:
+def _missing_required(fields: dict[str, Any], patient_sex: str | None = None) -> str | None:
     """Первое обязательное видимое поле без ответа — для финальной проверки."""
-    route = sp12_route(Sp12Answers(fields=fields))
+    route = sp12_route(Sp12Answers(fields=fields, patient_sex=patient_sex))
     for step_key in route:
         step = STEPS[step_key]
         for field in step.fields:
@@ -479,6 +496,7 @@ def apply_sp12_answer(
     }
     merged.update(parsed)
     name_known = previous.patient_name_known
+    patient_sex = previous.patient_sex
     if step_key == STEP_PATIENT:
         # Общая ссылка: ФИО и дата рождения вводятся пациентом один раз и
         # сохраняются в шапке анкеты; в плоской карте они больше не нужны.
@@ -486,7 +504,17 @@ def apply_sp12_answer(
         questionnaire.patient_first_name = str(parsed.get("patient_first_name") or "").strip() or None
         questionnaire.patient_middle_name = str(parsed.get("patient_middle_name") or "").strip() or None
         name_known = True
-    new_route = sp12_route(Sp12Answers(fields=merged, patient_name_known=name_known))
+        # Пол определяем по введённому ФИО; если не получилось — оставляем
+        # прежнее значение/неизвестность, чтобы не скрыть женские вопросы.
+        patient_sex = infer_patient_sex(
+            questionnaire.patient_first_name,
+            questionnaire.patient_middle_name,
+        ) or patient_sex
+    new_route = sp12_route(Sp12Answers(
+        fields=merged,
+        patient_name_known=name_known,
+        patient_sex=patient_sex,
+    ))
     completed_now = set(previous.completed_steps) | {step_key}
     completed_steps = [key for key in new_route if key in completed_now]
     answers = Sp12Answers(
@@ -494,10 +522,11 @@ def apply_sp12_answer(
         completed_steps=completed_steps,
         revision=previous.revision + 1,
         patient_name_known=name_known,
+        patient_sex=patient_sex,
     )
 
     if step_key == STEP_CONFIRM:
-        missing = _missing_required(answers.fields)
+        missing = _missing_required(answers.fields, answers.patient_sex)
         if missing:
             raise Sp12AnswerError(f"Заполните обязательное поле «{missing}»")
         if answers.fields.get("confirm") != "yes":

@@ -103,6 +103,7 @@ def test_sp12_invite_snapshots_form_step_and_birth_date(monkeypatch):
         "completed_steps": [],
         "revision": 0,
         "patient_name_known": True,
+        "patient_sex": "female",
     }
     assert db.added == [questionnaire]
 

@@ -551,7 +551,7 @@ const Sp12PageRisks = ({ form }: { form: Sp12PaperForm }) => {
   const anesthetic = risk?.anesthetic;
   const contraindications = risk?.contraindications;
   const basisById = new Map(
-    (risk?.risks ?? []).map((row) => [row.id, row.basis] as const),
+    (risk?.risks ?? []).map((row) => [row.id, row] as const),
   );
   const hintParts = contraindications
     ? [
@@ -593,7 +593,8 @@ const Sp12PageRisks = ({ form }: { form: Sp12PaperForm }) => {
       закрытоугольная глаукома; гипертиреоз; феохромоцитома; неселективные
       бета-блокаторы; трициклические антидепрессанты, ИМАО (и 14 дней после
       отмены)²; В12-дефицитная анемия, метгемоглобинемия, гипоксия².{' '}
-      <Opt on={false}>нет</Opt> <Opt on={contraindications?.status === 'yes'}>есть</Opt>
+      <Opt on={contraindications?.status === 'no'}>нет</Opt>{' '}
+      <Opt on={contraindications?.status === 'yes'}>есть</Opt>
     </p>
     {hintShort ? (
       <p className="sp12-p2-hint">Из анкеты: {hintShort}</p>
@@ -628,9 +629,12 @@ const Sp12PageRisks = ({ form }: { form: Sp12PaperForm }) => {
               <td>
                 {basis === undefined
                   ? row.basis
-                  : basis || '—'}
+                  : basis.basis || '—'}
               </td>
-              <td className="sp12-risk__nowrap">☐ нет ☐ есть</td>
+              <td className="sp12-risk__nowrap">
+                <Opt on={basis?.assessment === 'no'}>нет</Opt>{' '}
+                <Opt on={basis?.assessment === 'yes'}>есть</Opt>
+              </td>
               <td>{row.measures}</td>
             </tr>
           );

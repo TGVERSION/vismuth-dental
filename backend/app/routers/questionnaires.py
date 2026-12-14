@@ -197,6 +197,7 @@ async def list_questionnaires(
     date_filter: Optional[date] = Query(default=None, alias="date"),
     visit_type: Optional[str] = Query(default=None),
     code: Optional[str] = Query(default=None, min_length=4, max_length=4),
+    exclude_dental: bool = Query(default=False),
     current_user: ServiceUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> List[DoctorQuestionnaireListItem]:
@@ -223,6 +224,10 @@ async def list_questionnaires(
         appt_date = date_filter if date_filter is not None else date.today()
         stmt = stmt.where(_on_day(appt_date))
 
+    # Список «Анкеты для врачей» просит exclude_dental=true: стоматологические
+    # анкеты живут в отдельном разделе регистратуры.
+    if exclude_dental:
+        stmt = stmt.where(Questionnaire.kind != "dental")
     if visit_type:
         stmt = stmt.where(Questionnaire.visit_type == visit_type)
     if name:
@@ -268,6 +273,7 @@ async def list_questionnaires(
 async def appointment_dates(
     date_from: date | None = None, date_to: date | None = None,
     name: str | None = Query(default=None, max_length=255),
+    exclude_dental: bool = Query(default=False),
     current_user: ServiceUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -277,6 +283,8 @@ async def appointment_dates(
     day = case((Questionnaire.kind == 'dental', func.date(Questionnaire.completed_at)),
                else_=Questionnaire.appointment_date)
     stmt = select(day).where(_visible_to(membership), Questionnaire.status == 'completed', day.is_not(None))
+    if exclude_dental:
+        stmt = stmt.where(Questionnaire.kind != 'dental')
     if date_from:
         stmt = stmt.where(day >= date_from)
     if date_to:

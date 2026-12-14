@@ -207,6 +207,15 @@ Timeout: `QUESTIONNAIRE_AI_TIMEOUT` (~20s). Ошибка → `ai_unavailable`, �
 - Поля шага — `step.fields[]`: `{key, kind: single|multi|text|number|date, label, hint?, required, options?, text?, numeric?, visible_if?}`. `single`/`multi` — `options[{value,label,exclusive?,detail?}]`; `detail` — вложенное уточнение `{kind, key, label?, placeholder?, options?}` и пишет ответ в свой ключ. `visible_if: {key, in[]}` — условие по другому полю плоской карты; глубже одного уровня вложенности нет. «Ничего из этого нет» — `exclusive` (не смешивается с другими вариантами). Тексты — до 2000 символов, многострочные — до 2000, числа передаются строкой, дата — `YYYY-MM-DD`.
 - Ответ — `POST /public/questionnaires/{id}/answer` с `fields` (плоская карта `{ключ: значение | [значения]}`) вместо `selections`/`texts`, `step_key` и обязательным `revision` из дескриптора. Сервер проверяет: ключи только текущего шага, значения из options, `exclusive` не смешивается, числа в границах, дату, длину текста и обязательные видимые поля; ошибка — `400` с русским текстом. Устаревшая `revision` или чужой шаг — `409`. «Назад» — `choice: "form:back"` без ответа: предыдущий шаг маршрута, правки сохраняются, а ответы скрывшихся веток удаляются.
 - Ответы хранятся в `questionnaire.dental_answers`: `{variant: "sp12", version: 1, fields: {...}, completed_steps: [...], revision: N}`.
+- **Пол и «Женщинам».** Для персональной ссылки пол определяется по ФИО из
+  карточки пациента (`pymorphy3` по имени, отчество — по окончаниям). При
+  `male` шаг `sp12_women` не входит в маршрут и его ответы не требуются. Если
+  пол не определён, шаг остаётся. В общей ссылке ФИО вводится в конце, поэтому
+  до шага «Женщинам» пол ещё не известен.
+- **Предварительные оценки рисков.** В `sp12_paper_form.blocks.risk_page.risks[]`
+  кроме `basis` есть `assessment` (`yes`/`no`) — для печати галочки «есть/нет»;
+  врач проверяет и исправляет. `contraindications.status=no` при отсутствии
+  определённых и спорных пунктов.
 - При завершении `sp12_confirm` (`confirm=yes`) анкета получает статус `completed` и `structured`: `important[]`, `important_facts[]`, `complaints` (пустая строка — жалоб в анкете нет), `life_anamnesis`, `allergy_anamnesis`, `medications`, `about`, `sp12.sections[]` (карточка `[{id,title,rows:[{label,value}]}]`), `sp12_paper_form` (данные листа). В `sp12_paper_form.blocks.risk_page` предзаполняется 2-я страница «Оценка рисков»: `anesthetic` (вес, мг/кг, максимум мг, карпулы), `contraindications` (`status` + `definite[]`/`unknown[]`) и `risks[]` с графой «Основание (анкета)». АД, ЧСС, глюкоза, МНО, оценки «есть/нет», меры, заключение и подпись врача не заполняются — их дописывают после печати. `gaps=[]`; ИИ-уточнений у варианта нет. Ключи протокола переносятся существующим `_map_structured_to_fields` без изменений.
 - Вариант `standard` (и старые ссылки без `dental_form`) работает как раньше: шаги `dental_*`, `selections`/`texts`, `dental_review`.
 

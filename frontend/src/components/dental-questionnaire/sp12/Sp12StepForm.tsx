@@ -54,6 +54,19 @@ export const Sp12StepForm = ({
     'sp12_meds_1',
   ].includes(step.step_key);
   const canSubmit = checkboxStep || sp12CanSubmit(fields, draft);
+  // Длинные списки «Сердце», «Кровь», «Дыхание и другое»: пока ничего не
+  // отмечено, главная кнопка сразу говорит «Ничего из этого нет» — не нужно
+  // листать до конца списка и искать этот пункт.
+  const noneFields = visible.filter(
+    (field) =>
+      field.kind === 'multi' &&
+      (field.options ?? []).some((option) => option.exclusive),
+  );
+  const noSelections = noneFields.every((field) => {
+    const selected = draft[field.key];
+    return !Array.isArray(selected) || selected.length === 0;
+  });
+  const quickNone = noneFields.length > 0 && noSelections;
   const label = sp12SubmitLabel(step);
   const patient = sp12Patient(step);
   const patientName = patient ? sp12PatientName(patient) : '';
@@ -79,6 +92,16 @@ export const Sp12StepForm = ({
       answer.fields = values;
     }
     onSubmit(answer);
+  };
+
+  const handleQuickNone = () => {
+    if (!restored || isSubmitting) return;
+    const nextDraft = { ...draft };
+    for (const field of noneFields) {
+      const none = (field.options ?? []).find((option) => option.exclusive);
+      if (none) nextDraft[field.key] = [none.value];
+    }
+    onSubmit(buildSp12Answer(step.step_key, fields, nextDraft));
   };
 
   const body = (
@@ -142,13 +165,22 @@ export const Sp12StepForm = ({
   const footer = (
     <>
       <DentalError message={error} />
-      <DentalButton
-        onClick={handleNext}
-        isBusy={isSubmitting || !restored}
-        disabled={!canSubmit}
-      >
-        {label}
-      </DentalButton>
+      {quickNone ? (
+        <DentalButton
+          onClick={handleQuickNone}
+          isBusy={isSubmitting || !restored}
+        >
+          Ничего из этого нет
+        </DentalButton>
+      ) : (
+        <DentalButton
+          onClick={handleNext}
+          isBusy={isSubmitting || !restored}
+          disabled={!canSubmit}
+        >
+          {label}
+        </DentalButton>
+      )}
     </>
   );
 

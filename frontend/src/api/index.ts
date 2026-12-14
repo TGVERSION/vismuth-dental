@@ -1319,7 +1319,7 @@ export interface Sp12RiskPage {
     definite: string[];
     unknown: string[];
   };
-  risks: { id: string; risk: string; basis: string }[];
+  risks: { id: string; risk: string; basis: string; assessment: 'yes' | 'no' }[];
 }
 
 /**

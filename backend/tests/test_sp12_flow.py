@@ -568,3 +568,22 @@ def test_public_link_starts_with_patient_step_then_official_flow():
     patient = q.structured["sp12_paper_form"]["patient"]
     assert patient["last_name"] == "Петров"
     assert patient["birth_date"] == "1990-01-01"
+
+
+def test_male_patient_skips_women_step():
+    q = questionnaire(patient_first_name="Пётр", patient_middle_name="Иванович")
+    assert "sp12_women" not in sp12_route(sp12_answers(q))
+
+    walk(q)
+    assert q.status == "completed"
+    saved = sp12_answers(q)
+    assert "pregnancy" not in saved.fields
+    assert "breastfeeding" not in saved.fields
+
+
+def test_female_and_unknown_name_keep_women_step():
+    female = questionnaire(patient_first_name="Ольга", patient_middle_name="Сергеевна")
+    assert "sp12_women" in sp12_route(sp12_answers(female))
+
+    unknown = questionnaire(patient_first_name="Саша", patient_middle_name=None)
+    assert "sp12_women" in sp12_route(sp12_answers(unknown))

@@ -79,7 +79,13 @@ def _base_query(clinic_id: UUID):
     return select(Questionnaire).where(
         Questionnaire.clinic_id == clinic_id,
         Questionnaire.kind == "dental",
-        Questionnaire.invite_expires_at.is_not(None),
+        # Анкеты по персональным ссылкам — как раньше. Плюс завершённые
+        # анкеты по общей ссылке sp12: у них нет invite, но регистратура
+        # должна видеть их для печати и отметки о подписи.
+        or_(
+            Questionnaire.invite_expires_at.is_not(None),
+            Questionnaire.status == "completed",
+        ),
         Questionnaire.status.in_(_VISIBLE_STATUSES),
     )
 

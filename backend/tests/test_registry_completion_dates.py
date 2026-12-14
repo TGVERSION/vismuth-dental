@@ -31,6 +31,15 @@ def test_all_dates_does_not_exclude_unfinished_links():
     assert 'completed_at' not in str(compiled).split('WHERE', 1)[1]
 
 
+def test_registry_includes_completed_public_sp12_without_invite():
+    """Анкеты по общей ссылке sp12 не имеют invite, но видны регистратуре."""
+    compiled = registry._base_query(uuid4()).compile(dialect=postgresql.dialect())
+    where = str(compiled).split('WHERE', 1)[1]
+    assert 'invite_expires_at IS NOT NULL' in where
+    assert 'OR' in where
+    assert "status = 'completed'" in where or 'completed' in compiled.params.values()
+
+
 def test_calendar_is_distinct_completion_days_with_the_same_access_filters(monkeypatch):
     clinic_id = uuid4()
     async def clinic(*args): return object()

@@ -277,12 +277,18 @@ def test_elements_33_44_risk_page_is_prefilled_but_measurements_left_blank():
     assert any("уточнить" in item for item in risk["contraindications"]["unknown"])
 
     rows = {row["id"]: row["basis"] for row in risk["risks"]}
+    assessment = {row["id"]: row["assessment"] for row in risk["risks"]}
     assert len(rows) == 11
     assert "эликвис" in rows["bleeding"]
     assert "инфаркт (2019)" in rows["heart"]
     assert "B12" not in rows["allergic"]
     assert "беременность, 12 нед." in rows["pregnancy"]
     assert "эпилепсия" in rows["neuro"].lower()
+    # «Есть/нет» тоже предзаполняются: врач только проверяет.
+    assert assessment["allergic"] == "yes"
+    assert assessment["heart"] == "yes"
+    assert assessment["pregnancy"] == "yes"
+    assert assessment["neuro"] == "yes"
 
     # Измерения и решения врача не заполняются автоматически.
     serialized = str(risk)
@@ -304,6 +310,7 @@ def test_minimal_answers_produce_blank_risk_page():
         "status": "no", "definite": [], "unknown": [],
     }
     assert all(row["basis"] == "" for row in risk["risks"])
+    assert all(row["assessment"] == "no" for row in risk["risks"])
 
 
 def test_risk_page_marks_recent_heart_attack_and_year_only_as_unknown():

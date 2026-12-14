@@ -419,7 +419,13 @@ def build_sp12_risk_page(
         "anesthetic": _anesthetic(fields, patient, moment),
         "contraindications": _contraindications(fields, patient, moment),
         "risks": [
-            {"id": risk_id, "risk": risk, "basis": _cap(bases.get(risk_id, ""))}
+            {
+                "id": risk_id,
+                "risk": risk,
+                "basis": _cap(bases.get(risk_id, "")),
+                # Черновая оценка: врач проверяет и при необходимости меняет.
+                "assessment": "yes" if bases.get(risk_id) else "no",
+            }
             for risk_id, risk in RISK_ROWS
         ],
     }

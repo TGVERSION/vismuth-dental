@@ -16,13 +16,16 @@ from app.services.gastro_chat_questions import GASTRO_CHAT_QUESTIONS, append_gas
 def test_only_adult_primary_gastro_gets_extra_questions(monkeypatch,specialty,visit,expected):
     monkeypatch.setattr(flow,'specialization_name',AsyncMock(return_value=specialty))
     monkeypatch.setattr(flow,'add_answer',AsyncMock())
+    monkeypatch.setattr(flow,'load_answers',AsyncMock(return_value=[]))
     q=Questionnaire(kind='general',status='in_progress',current_step='allergy',visit_type=visit,ai_unavailable=False)
     result,_,_=asyncio.run(flow.apply_answer(AsyncMock(),q,step_key='allergy',none_answer=True))
     assert result.step_key==expected
 
 
 def test_three_answers_are_saved_in_order_and_return_to_patient_details(monkeypatch):
-    monkeypatch.setattr(flow,'load_answers',AsyncMock(return_value=[]))
+    monkeypatch.setattr(flow,'load_answers',AsyncMock(return_value=[
+        SimpleNamespace(step_key='chronic', kind='answer'),
+    ]))
     saved=AsyncMock();monkeypatch.setattr(flow,'add_answer',saved)
     q=Questionnaire(id=uuid4(),kind='general',status='in_progress',current_step='stool_changes',visit_type='primary',ai_unavailable=False)
     db=AsyncMock()

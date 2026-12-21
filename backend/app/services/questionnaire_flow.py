@@ -75,7 +75,7 @@ StepKey = Literal[
 
 # Все известные шаги общего чата: используется для fallback после отката
 # релиза, когда в сессии остался шаг, которого код не знает.
-KNOWN_CHAT_STEPS: frozenset[str] = frozenset(get_args(StepKey)) | {"guard_stopped"}
+KNOWN_CHAT_STEPS: frozenset[str] = frozenset(get_args(StepKey)) | frozenset(GASTRO_CHAT_QUESTIONS) | {"guard_stopped"}
 
 
 def is_known_chat_step(step: str) -> bool:
@@ -180,7 +180,7 @@ async def gastro_flow_start_step(db: AsyncSession, questionnaire: Questionnaire)
     """Первый вопрос после ИИ-уточнений: новый блок или старое поведение."""
     specialization = await specialization_name(db, questionnaire.specialization_id)
     if is_primary_gastro(specialization, questionnaire.visit_type) and is_new_gastro_anamnesis(questionnaire):
-        return "pressure"
+        return "stool_frequency"
     return "medications"
 
 
@@ -555,13 +555,22 @@ def build_collect_messages(
     return messages
 
 
+async def has_chat_answer(db: AsyncSession, questionnaire: Questionnaire, step: str) -> bool:
+    return any(
+        answer.step_key == step and answer.kind in {"answer", "fixed", "skip"}
+        for answer in await load_answers(db, questionnaire.id)
+    )
+
+
 async def step_after_allergy(db: AsyncSession, questionnaire: Questionnaire, answer: str) -> str:
     if questionnaire.visit_type != "primary":
         return "patient_info"
     specialty = (await specialization_name(db, questionnaire.specialization_id) or "").casefold()
     if "гастро" not in specialty or "детск" in specialty:
         return "patient_info"
-    return "allergy_reaction" if needs_allergy_reaction(answer) else "stool_frequency"
+    if needs_allergy_reaction(answer):
+        return "allergy_reaction"
+    return "family_history" if await has_chat_answer(db, questionnaire, "weight_changes") else "stool_frequency"
 
 
 async def next_unanswered_general_step(
@@ -958,6 +967,12 @@ async def apply_answer(
                          question_text=question['text'], answer_text=answer_text,
                          choice=choice or ("none" if none_answer else None))
         questionnaire.current_step = question.get('next_by_choice', {}).get(next_choice, question['next'])
+        # По сохранённым ответам отличаем старый порядок, не заставляя пациента
+        # повторно проходить блоки при возобновлении анкеты после обновления.
+        if step_key == "weight_changes" and not await has_chat_answer(db, questionnaire, "chronic"):
+            questionnaire.current_step = "pressure"
+        elif step_key == "allergy_reaction" and await has_chat_answer(db, questionnaire, "weight_changes"):
+            questionnaire.current_step = "family_history"
 
     elif step_key in {"medications", "chronic", "allergy", "repeat_side_effects"}:
         chip_labels: dict[str, str] = {}
@@ -994,7 +1009,9 @@ async def apply_answer(
                 questionnaire.current_step = "chronic"
         elif step_key == "chronic":
             if await uses_new_gastro_anamnesis(db, questionnaire):
-                questionnaire.current_step = "surgery_trauma"
+                questionnaire.current_step = (
+                    "meal_frequency" if await has_chat_answer(db, questionnaire, "weight_changes") else "surgery_trauma"
+                )
             else:
                 questionnaire.current_step = await next_unanswered_general_step(db, questionnaire, "allergy")
         elif step_key == "allergy":

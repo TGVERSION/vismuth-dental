@@ -508,3 +508,40 @@ it('collects stool frequency, form and changes as separate chat questions', () =
   );
   expect(afterReaction.step.step_key).toBe('stool_frequency');
 });
+
+it('показывает стул и вес перед хроническими заболеваниями и добавляет вопросы анамнеза', () => {
+  const doctor = {
+    ...oneSpec,
+    specializations: [{ id: 8, code: 'gastro', name: 'Гастроэнтеролог' }],
+  };
+  const { stepKeys, step } = run(
+    initialStep(fresh(), doctor),
+    [
+      { step_key: 'complaint', value: 'Болит живот' },
+      { step_key: 'stool_frequency', choice: 'daily' },
+      { step_key: 'stool_form', choice: 'formed' },
+      { step_key: 'stool_recent_changes', choice: 'none' },
+      { step_key: 'stool_impurities', choice: 'none' },
+      { step_key: 'weight_changes', none: true },
+      { step_key: 'pressure', choice: 'no' },
+      { step_key: 'diabetes', choice: 'no' },
+      { step_key: 'thyroid', choice: 'no' },
+      { step_key: 'chronic', none: true },
+      { step_key: 'meal_frequency', value: '3 раза в день' },
+      { step_key: 'food_intolerance', choice: 'yes' },
+      { step_key: 'food_intolerance_details', value: 'После молока вздутие' },
+      { step_key: 'alcohol_use', choice: 'prefer_not' },
+      { step_key: 'smoking', choice: 'no' },
+      { step_key: 'substance_use', choice: 'no' },
+      { step_key: 'blood_transfusion', choice: 'no' },
+      { step_key: 'viral_hepatitis', choice: 'unknown' },
+      { step_key: 'surgery_trauma', none: true },
+      { step_key: 'pregnancy_now', choice: 'no' },
+      { step_key: 'medications', none: true },
+      { step_key: 'allergy', none: true },
+    ],
+    makeEnv({ doctors: [doctor], aiDown: true }),
+  );
+  expect(stepKeys.filter((key) => key === 'stool_frequency')).toHaveLength(1);
+  expect(step.step_key).toBe('family_history');
+});

@@ -29,38 +29,15 @@ import {
 } from '@/lib/gastro-chat-questions';
 
 export type MockStepKey =
+  | keyof typeof GASTRO_CHAT_FOLLOWUPS
   | 'choose_doctor'
   | 'choose_specialization'
   | 'visit_type'
   | 'complaint'
   | 'ai_clarify'
-  | 'pressure'
-  | 'pressure_meds'
-  | 'diabetes'
-  | 'diabetes_duration'
-  | 'diabetes_meds'
-  | 'diabetes_details'
-  | 'thyroid'
-  | 'thyroid_disease'
-  | 'thyroid_meds'
-  | 'thyroid_details'
-  | 'surgery_trauma'
-  | 'pregnancy_now'
   | 'medications'
-  | 'medications_doses'
   | 'chronic'
   | 'allergy'
-  | 'allergy_reaction'
-  | 'stool_changes'
-  | 'stool_frequency'
-  | 'stool_form'
-  | 'stool_recent_changes'
-  | 'stool_change_onset'
-  | 'stool_impurities'
-  | 'weight_changes'
-  | 'weight_details'
-  | 'family_history'
-  | 'family_details'
   | 'repeat_change'
   | 'repeat_compliance'
   | 'repeat_side_effects'
@@ -72,6 +49,7 @@ export interface MockQuestionnaire {
   token: string;
   status: 'in_progress' | 'completed';
   currentStep: MockStepKey;
+  gastroStoolFirst?: boolean;
   doctorMembershipId: string | null;
   specializationId: number | null;
   visitType: 'primary' | 'repeat' | null;
@@ -288,6 +266,19 @@ export const describeStep = (
     case 'thyroid_disease':
     case 'thyroid_meds':
     case 'thyroid_details':
+    case 'meal_frequency':
+    case 'food_intolerance':
+    case 'food_intolerance_details':
+    case 'alcohol_use':
+    case 'alcohol_frequency':
+    case 'smoking':
+    case 'smoking_frequency':
+    case 'substance_use':
+    case 'substance_frequency':
+    case 'blood_transfusion':
+    case 'blood_transfusion_date':
+    case 'viral_hepatitis':
+    case 'viral_hepatitis_type':
     case 'surgery_trauma':
     case 'pregnancy_now':
     case 'medications_doses':
@@ -411,6 +402,9 @@ const enterAiOrNext = (
   afterAi: MockStepKey,
 ): MockQuestionnaire => {
   const { questionnaire: next, question } = nextAiQuestion(questionnaire, env);
+  if (!question && afterAi === 'stool_frequency') {
+    return { ...next, currentStep: afterAi, gastroStoolFirst: true };
+  }
   return { ...next, currentStep: question ? 'ai_clarify' : afterAi };
 };
 
@@ -495,7 +489,7 @@ export const applyAnswer = (
       next = enterAiOrNext(
         questionnaire,
         env,
-        isAdultPrimaryGastro(questionnaire, env) ? 'pressure' : 'medications',
+        isAdultPrimaryGastro(questionnaire, env) ? 'stool_frequency' : 'medications',
       );
       break;
     }
@@ -507,7 +501,7 @@ export const applyAnswer = (
       const after: MockStepKey =
         questionnaire.visitType === 'primary'
           ? isAdultPrimaryGastro(questionnaire, env)
-            ? 'pressure'
+            ? 'stool_frequency'
             : 'medications'
           : 'patient_info';
       next = enterAiOrNext(questionnaire, env, after);
@@ -524,6 +518,19 @@ export const applyAnswer = (
     case 'thyroid_disease':
     case 'thyroid_meds':
     case 'thyroid_details':
+    case 'meal_frequency':
+    case 'food_intolerance':
+    case 'food_intolerance_details':
+    case 'alcohol_use':
+    case 'alcohol_frequency':
+    case 'smoking':
+    case 'smoking_frequency':
+    case 'substance_use':
+    case 'substance_frequency':
+    case 'blood_transfusion':
+    case 'blood_transfusion_date':
+    case 'viral_hepatitis':
+    case 'viral_hepatitis_type':
     case 'surgery_trauma':
     case 'pregnancy_now':
     case 'medications_doses':
@@ -601,6 +608,13 @@ export const applyAnswer = (
         )
           nextStep = 'family_details';
       }
+      if (questionnaire.gastroStoolFirst) {
+        if (
+          (questionnaire.currentStep === 'weight_changes' || questionnaire.currentStep === 'weight_details') &&
+          nextStep === 'family_history'
+        ) nextStep = 'pressure';
+        if (questionnaire.currentStep === 'allergy_reaction') nextStep = 'family_history';
+      }
       next = { ...questionnaire, currentStep: nextStep };
       break;
     }
@@ -633,7 +647,12 @@ export const applyAnswer = (
                 : 'chronic',
             }
           : step === 'chronic'
-            ? { ...questionnaire, currentStep: gastro ? 'surgery_trauma' : 'allergy' }
+            ? {
+                ...questionnaire,
+                currentStep: gastro
+                  ? questionnaire.gastroStoolFirst ? 'meal_frequency' : 'surgery_trauma'
+                  : 'allergy',
+              }
             : step === 'allergy'
               ? {
                   ...questionnaire,
@@ -641,7 +660,7 @@ export const applyAnswer = (
                     isAdultPrimaryGastro(questionnaire, env)
                       ? (!answer.none && text && needsAllergyReaction(text)
                           ? 'allergy_reaction'
-                          : 'stool_frequency')
+                          : questionnaire.gastroStoolFirst ? 'family_history' : 'stool_frequency')
                       : 'patient_info',
                 }
               : enterAiOrNext(questionnaire, env, 'patient_info');

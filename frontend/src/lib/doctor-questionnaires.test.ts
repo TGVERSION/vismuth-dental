@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { QuestionnaireCard } from '@/components/doctor-questionnaires/QuestionnaireCard';
 import {
   buildListQuery,
   buildSections,
@@ -277,6 +280,43 @@ describe('parseGaps', () => {
 });
 
 describe('buildSections', () => {
+  it('показывает новые ответы гастроанкеты в анамнезе жизни вместе с хроническими заболеваниями', () => {
+    const history = [
+      'Частота приёмов пищи: 3 раза в день',
+      'Продукты и проявления: После молока вздутие',
+      'Употребление психоактивных веществ: Предпочитаю не отвечать',
+      'Переливания крови: Нет',
+      'Вирусный гепатит в анамнезе: Не знаю',
+    ].join('\n\n');
+    const markup = renderToStaticMarkup(createElement(QuestionnaireCard, {
+      questionnaire: {
+        id: 'gastro-test',
+        kind: 'general',
+        appointment_date: null,
+        appointment_time: null,
+        patient_first_name: 'Анна',
+        patient_middle_name: null,
+        visit_type: 'primary',
+        specialization_name: 'Гастроэнтеролог',
+        code: '4321',
+        protocol_id: null,
+        ai_unavailable: false,
+        processing_status: 'done',
+        structured: {
+          complaints: 'Изменение веса: Минус 3 кг за месяц',
+          chronic_conditions: 'Повышенное давление: Нет',
+          life_anamnesis: history,
+        },
+        gaps: null,
+        answers: [],
+      },
+    }));
+    expect(markup).toContain('Анамнез жизни</h2>');
+    expect(markup).toContain(`${history}</p>`);
+    expect(markup).toContain('Хронические заболевания</h2>');
+    expect(markup).toContain('Повышенное давление: Нет</p>');
+  });
+
   it('новые разделы видны только с текстом, базовые — всегда', () => {
     const sections = buildSections({
       structured: {

@@ -11,6 +11,34 @@ export interface GastroChatFollowup {
   choice_only?: boolean;
   max_len?: number;
 }
+
+const historyDetail = (text: string, heading: string, next: string): GastroChatFollowup => ({
+  text,
+  heading,
+  section: 'life_anamnesis',
+  choices: [
+    { value: 'unknown', label: 'Не знаю' },
+    { value: 'prefer_not', label: 'Предпочитаю не отвечать' },
+  ],
+  next,
+});
+
+const historyScreen = (
+  text: string, heading: string, detail: string, next: string,
+): GastroChatFollowup => {
+  const question = historyDetail(text, heading, detail);
+  return {
+    ...question,
+    choices: [
+      { value: 'yes', label: 'Да' },
+      { value: 'no', label: 'Нет' },
+      ...(question.choices ?? []),
+    ],
+    choice_only: true,
+    next_by_choice: { no: next, unknown: next, prefer_not: next },
+  };
+};
+
 export const GASTRO_CHAT_FOLLOWUPS: Record<
   | 'pressure'
   | 'pressure_meds'
@@ -22,6 +50,19 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
   | 'thyroid_disease'
   | 'thyroid_meds'
   | 'thyroid_details'
+  | 'meal_frequency'
+  | 'food_intolerance'
+  | 'food_intolerance_details'
+  | 'alcohol_use'
+  | 'alcohol_frequency'
+  | 'smoking'
+  | 'smoking_frequency'
+  | 'substance_use'
+  | 'substance_frequency'
+  | 'blood_transfusion'
+  | 'blood_transfusion_date'
+  | 'viral_hepatitis'
+  | 'viral_hepatitis_type'
   | 'surgery_trauma'
   | 'pregnancy_now'
   | 'medications_doses'
@@ -38,6 +79,49 @@ export const GASTRO_CHAT_FOLLOWUPS: Record<
   | 'family_details',
   GastroChatFollowup
 > = {
+  meal_frequency: historyDetail(
+    'Сколько раз в день вы обычно едите? Можно указать число или описать свой режим питания.',
+    'Частота приёмов пищи', 'food_intolerance',
+  ),
+  food_intolerance: historyScreen(
+    'Есть ли продукты, которые вы плохо переносите?',
+    'Пищевая непереносимость', 'food_intolerance_details', 'alcohol_use',
+  ),
+  food_intolerance_details: historyDetail(
+    'Какие продукты вы плохо переносите и как это проявляется?',
+    'Продукты и проявления', 'alcohol_use',
+  ),
+  alcohol_use: historyScreen(
+    'Употребляете ли вы алкоголь?', 'Употребление алкоголя', 'alcohol_frequency', 'smoking',
+  ),
+  alcohol_frequency: historyDetail(
+    'Как часто вы употребляете алкоголь?', 'Частота употребления алкоголя', 'smoking',
+  ),
+  smoking: historyScreen('Курите ли вы сейчас?', 'Курение', 'smoking_frequency', 'substance_use'),
+  smoking_frequency: historyDetail('Как часто вы курите?', 'Частота курения', 'substance_use'),
+  substance_use: historyScreen(
+    'Употребляете ли вы психоактивные вещества, кроме алкоголя, никотина и лекарств по назначению врача?',
+    'Употребление психоактивных веществ', 'substance_frequency', 'blood_transfusion',
+  ),
+  substance_frequency: historyDetail(
+    'Как часто вы употребляете эти вещества?',
+    'Частота употребления психоактивных веществ', 'blood_transfusion',
+  ),
+  blood_transfusion: historyScreen(
+    'Делали ли вам когда-либо переливание крови или её компонентов?',
+    'Переливания крови', 'blood_transfusion_date', 'viral_hepatitis',
+  ),
+  blood_transfusion_date: historyDetail(
+    'Когда вам делали переливание? Укажите примерный год или ваш возраст на тот момент.',
+    'Когда было переливание', 'viral_hepatitis',
+  ),
+  viral_hepatitis: historyScreen(
+    'Диагностировали ли у вас когда-либо вирусный гепатит?',
+    'Вирусный гепатит в анамнезе', 'viral_hepatitis_type', 'surgery_trauma',
+  ),
+  viral_hepatitis_type: historyDetail(
+    'Какой вирусный гепатит у вас диагностировали?', 'Тип вирусного гепатита', 'surgery_trauma',
+  ),
   pressure: {
     text: 'Бывает ли у вас повышенное давление?\n\nЕсли вы принимаете таблетки от давления — ответьте «Да, бывает».',
     choices: [

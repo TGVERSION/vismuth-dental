@@ -19,6 +19,36 @@ def needs_allergy_reaction(answer: str) -> bool:
     )
 
 
+def _history_screen(text: str, heading: str, detail: str, next_step: str) -> dict[str, Any]:
+    return {
+        'text': text,
+        'choices': [
+            {'value': 'yes', 'label': 'Да'},
+            {'value': 'no', 'label': 'Нет'},
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Предпочитаю не отвечать'},
+        ],
+        'choice_only': True,
+        'heading': heading,
+        'section': 'life_anamnesis',
+        'next': detail,
+        'next_by_choice': dict.fromkeys(('no', 'unknown', 'prefer_not'), next_step),
+    }
+
+
+def _history_detail(text: str, heading: str, next_step: str) -> dict[str, Any]:
+    return {
+        'text': text,
+        'choices': [
+            {'value': 'unknown', 'label': 'Не знаю'},
+            {'value': 'prefer_not', 'label': 'Предпочитаю не отвечать'},
+        ],
+        'heading': heading,
+        'section': 'life_anamnesis',
+        'next': next_step,
+    }
+
+
 # Порядок словаря задаёт порядок строк в карточке врача
 # (append_gastro_chat_answers идёт по словарю), поэтому медицинские разделы
 # идут в порядке сценария.
@@ -126,6 +156,53 @@ GASTRO_CHAT_QUESTIONS = {
         'section': 'chronic_conditions',
         'next': 'chronic',
     },
+    'meal_frequency': _history_detail(
+        'Сколько раз в день вы обычно едите? Можно указать число или описать свой режим питания.',
+        'Частота приёмов пищи', 'food_intolerance',
+    ),
+    'food_intolerance': _history_screen(
+        'Есть ли продукты, которые вы плохо переносите?',
+        'Пищевая непереносимость', 'food_intolerance_details', 'alcohol_use',
+    ),
+    'food_intolerance_details': _history_detail(
+        'Какие продукты вы плохо переносите и как это проявляется?',
+        'Продукты и проявления', 'alcohol_use',
+    ),
+    'alcohol_use': _history_screen(
+        'Употребляете ли вы алкоголь?', 'Употребление алкоголя', 'alcohol_frequency', 'smoking',
+    ),
+    'alcohol_frequency': _history_detail(
+        'Как часто вы употребляете алкоголь?', 'Частота употребления алкоголя', 'smoking',
+    ),
+    'smoking': _history_screen(
+        'Курите ли вы сейчас?', 'Курение', 'smoking_frequency', 'substance_use',
+    ),
+    'smoking_frequency': _history_detail(
+        'Как часто вы курите?', 'Частота курения', 'substance_use',
+    ),
+    'substance_use': _history_screen(
+        'Употребляете ли вы психоактивные вещества, кроме алкоголя, никотина и лекарств по назначению врача?',
+        'Употребление психоактивных веществ', 'substance_frequency', 'blood_transfusion',
+    ),
+    'substance_frequency': _history_detail(
+        'Как часто вы употребляете эти вещества?',
+        'Частота употребления психоактивных веществ', 'blood_transfusion',
+    ),
+    'blood_transfusion': _history_screen(
+        'Делали ли вам когда-либо переливание крови или её компонентов?',
+        'Переливания крови', 'blood_transfusion_date', 'viral_hepatitis',
+    ),
+    'blood_transfusion_date': _history_detail(
+        'Когда вам делали переливание? Укажите примерный год или ваш возраст на тот момент.',
+        'Когда было переливание', 'viral_hepatitis',
+    ),
+    'viral_hepatitis': _history_screen(
+        'Диагностировали ли у вас когда-либо вирусный гепатит?',
+        'Вирусный гепатит в анамнезе', 'viral_hepatitis_type', 'surgery_trauma',
+    ),
+    'viral_hepatitis_type': _history_detail(
+        'Какой вирусный гепатит у вас диагностировали?', 'Тип вирусного гепатита', 'surgery_trauma',
+    ),
     'surgery_trauma': {
         'text': (
             'Были ли у вас операции или травмы?\n\n'

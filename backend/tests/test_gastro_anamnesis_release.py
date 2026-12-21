@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.models.questionnaire import Questionnaire
+from app.models.questionnaire import Questionnaire, QuestionnaireAnswer
 from app.services import questionnaire_flow as flow
 from app.services import questionnaire_process as process
 from app.services.gastro_chat_questions import (
@@ -67,6 +67,112 @@ def test_full_anamnesis_sequence_for_adult_primary_gastro(monkeypatch):
         descriptor, _, _ = answer(q, db, step_key=step, **payload)
         assert q.current_step == expected, step
         assert descriptor.step_key == expected, step
+
+
+def test_new_gastro_sequence_populates_doctor_card(monkeypatch):
+    q = make_questionnaire(id=uuid4(), current_step='complaint', ai_unavailable=True)
+    db = AsyncMock()
+    recorded = []
+
+    async def record_answer(_db, _questionnaire, **fields):
+        recorded.append(QuestionnaireAnswer(**fields))
+
+    monkeypatch.setattr(flow, 'add_answer', record_answer)
+    monkeypatch.setattr(flow, 'load_answers', AsyncMock(return_value=recorded))
+    monkeypatch.setattr(flow, 'classify_answer', AsyncMock(return_value=False))
+    monkeypatch.setattr(flow, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+
+    steps = [
+        ('complaint', {'value': 'Боль в животе'}, 'stool_frequency'),
+        ('stool_frequency', {'choice': 'daily'}, 'stool_form'),
+        ('stool_form', {'choice': 'formed'}, 'stool_recent_changes'),
+        ('stool_recent_changes', {'choice': 'yes'}, 'stool_change_onset'),
+        ('stool_change_onset', {'choice': 'weeks'}, 'stool_impurities'),
+        ('stool_impurities', {'choice': 'none'}, 'weight_changes'),
+        ('weight_changes', {'value': 'Минус 3 кг за месяц'}, 'pressure'),
+        ('pressure', {'choice': 'no'}, 'diabetes'),
+        ('diabetes', {'choice': 'unknown'}, 'thyroid'),
+        ('thyroid', {'choice': 'no'}, 'chronic'),
+        ('chronic', {'value': 'Остеохондроз'}, 'meal_frequency'),
+        ('meal_frequency', {'value': '3 раза в день'}, 'food_intolerance'),
+        ('food_intolerance', {'choice': 'yes'}, 'food_intolerance_details'),
+        ('food_intolerance_details', {'value': 'После молока вздутие'}, 'alcohol_use'),
+        ('alcohol_use', {'choice': 'yes'}, 'alcohol_frequency'),
+        ('alcohol_frequency', {'value': 'По выходным'}, 'smoking'),
+        ('smoking', {'choice': 'yes'}, 'smoking_frequency'),
+        ('smoking_frequency', {'value': 'Каждый день'}, 'substance_use'),
+        ('substance_use', {'choice': 'yes'}, 'substance_frequency'),
+        ('substance_frequency', {'value': 'Раз в месяц'}, 'blood_transfusion'),
+        ('blood_transfusion', {'choice': 'yes'}, 'blood_transfusion_date'),
+        ('blood_transfusion_date', {'value': 'В 2018 году'}, 'viral_hepatitis'),
+        ('viral_hepatitis', {'choice': 'yes'}, 'viral_hepatitis_type'),
+        ('viral_hepatitis_type', {'value': 'Гепатит A'}, 'surgery_trauma'),
+        ('surgery_trauma', {'choice': 'none'}, 'pregnancy_now'),
+        ('pregnancy_now', {'choice': 'not_applicable'}, 'medications'),
+        ('medications', {'none_answer': True}, 'allergy'),
+        ('allergy', {'value': 'Аллергия на йод'}, 'allergy_reaction'),
+        ('allergy_reaction', {'value': 'Отёк губ'}, 'family_history'),
+        ('family_history', {'choice': 'none'}, 'patient_info'),
+    ]
+    for step, payload, expected in steps:
+        descriptor = asyncio.run(flow.build_step_descriptor(db, q))
+        assert descriptor.step_key == step
+        if 'choice' in payload:
+            assert payload['choice'] in {option['value'] for option in descriptor.choices}
+        result, _, _ = answer(q, db, step_key=step, **payload)
+        assert result.step_key == expected
+
+    q.status = 'completed'
+    db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: q)
+    context = AsyncMock()
+    context.__aenter__.return_value = db
+    monkeypatch.setattr(process, 'AsyncSessionLocal', lambda: context)
+    monkeypatch.setattr(process, 'load_answers', AsyncMock(return_value=recorded))
+    monkeypatch.setattr(process, 'specialization_name', AsyncMock(return_value='Гастроэнтеролог'))
+    summarize = AsyncMock(return_value={'complaints': 'Боль в животе'})
+    monkeypatch.setattr(process, 'proxy_post_to_ml', summarize)
+    asyncio.run(process.run_questionnaire_processing(q.id))
+
+    assert q.processing_status == 'done'
+    assert 'Частота стула: Раз в день' in q.structured['complaints']
+    assert 'Изменение веса: Минус 3 кг за месяц' in q.structured['complaints']
+    assert 'Другие хронические заболевания: Остеохондроз' in q.structured['chronic_conditions']
+    assert q.structured['life_anamnesis'].split('\n\n') == [
+        'Частота приёмов пищи: 3 раза в день',
+        'Пищевая непереносимость: Да',
+        'Продукты и проявления: После молока вздутие',
+        'Употребление алкоголя: Да',
+        'Частота употребления алкоголя: По выходным',
+        'Курение: Да',
+        'Частота курения: Каждый день',
+        'Употребление психоактивных веществ: Да',
+        'Частота употребления психоактивных веществ: Раз в месяц',
+        'Переливания крови: Да',
+        'Когда было переливание: В 2018 году',
+        'Вирусный гепатит в анамнезе: Да',
+        'Тип вирусного гепатита: Гепатит A',
+    ]
+    messages = summarize.await_args.args[1]['messages']
+    assert all('Раз в месяц' not in message['text'] for message in messages)
+
+
+@pytest.mark.parametrize('step, expected', [
+    ('food_intolerance', 'alcohol_use'),
+    ('alcohol_use', 'smoking'),
+    ('smoking', 'substance_use'),
+    ('substance_use', 'blood_transfusion'),
+    ('blood_transfusion', 'viral_hepatitis'),
+    ('viral_hepatitis', 'surgery_trauma'),
+])
+@pytest.mark.parametrize('choice, label', [
+    ('no', 'Нет'), ('unknown', 'Не знаю'), ('prefer_not', 'Предпочитаю не отвечать'),
+])
+def test_new_screen_skips_details_and_keeps_answer(gastro, step, expected, choice, label):
+    q, db, saved = gastro
+    q.current_step = step
+    descriptor, _, _ = answer(q, db, step_key=step, choice=choice)
+    assert descriptor.step_key == expected
+    assert saved.await_args.kwargs['answer_text'] == label
 
 
 def test_negative_answers_skip_detail_steps(monkeypatch):

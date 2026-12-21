@@ -6,6 +6,7 @@ import type { ClinicBranding } from '@/lib/questionnaire';
 import { sp12Progress, sp12Title } from '@/lib/sp12-questionnaire';
 import { ChatProgress } from '@/components/questionnaire/ChatProgress';
 import { ClinicLogo } from '@/components/questionnaire/ClinicLogo';
+import { BackIcon } from '@/components/questionnaire/icons';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { DentalFormScrollHint } from '../DentalFormShell';
@@ -33,6 +34,7 @@ export const Sp12FormShell = ({
   onBack,
   busy,
 }: Props) => {
+  const shellRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -54,14 +56,15 @@ export const Sp12FormShell = ({
 
   // Поле в фокусе не должно оказаться под краем закреплённого экрана.
   useEffect(() => {
+    const shell = shellRef.current;
     const main = mainRef.current;
-    if (!main) return;
+    if (!shell || !main) return;
     const revealFocused = () => {
       const field = document.activeElement;
       if (
         !(field instanceof HTMLElement) ||
         !main.contains(field) ||
-        !field.matches('input, textarea')
+        !field.matches('input:not([type="checkbox"]):not([type="radio"]), textarea')
       )
         return;
       const bounds = main.getBoundingClientRect();
@@ -72,7 +75,9 @@ export const Sp12FormShell = ({
         main.scrollTop += rect.top - bounds.top - 12;
     };
     const observer = new ResizeObserver(revealFocused);
-    observer.observe(main);
+    // Подсказка прокрутки меняет высоту списка. Автопрокрутка нужна при
+    // изменении высоты всего экрана, например при открытии клавиатуры.
+    observer.observe(shell);
     main.addEventListener('focusin', revealFocused);
     return () => {
       observer.disconnect();
@@ -82,6 +87,7 @@ export const Sp12FormShell = ({
 
   return (
     <div
+      ref={shellRef}
       className="q-screen-fixed flex min-w-0 flex-col bg-[var(--q-bg)]"
       style={
         fit
@@ -93,37 +99,9 @@ export const Sp12FormShell = ({
       }
     >
       <header className="flex shrink-0 flex-col gap-2 border-b border-[var(--q-surface)] px-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-3">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 shrink-0">
-            {onBack ? (
-              <button
-                type="button"
-                aria-label="Назад"
-                title="Назад"
-                disabled={busy}
-                onClick={onBack}
-                className="q-icon-button flex shrink-0 items-center justify-center text-[var(--q-text)]"
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M19 12H5m7-7-7 7 7 7"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            ) : null}
-          </div>
+        {clinic.logo_url || clinic.name ? (
           <div
-            className="flex min-w-0 flex-1 justify-end rounded-xl px-3 py-1.5 text-sm"
+            className="flex min-w-0 justify-end rounded-xl px-3 py-1.5 text-sm"
             style={{
               backgroundColor: 'var(--q-logo-bg)',
               color: 'var(--q-logo-contrast)',
@@ -135,11 +113,22 @@ export const Sp12FormShell = ({
               <span className="truncate">{clinic.name}</span>
             )}
           </div>
-        </div>
-
-        {percent !== null ? (
-          <ChatProgress value={percent / 100} />
         ) : null}
+        <div className="flex min-h-11 items-center gap-2">
+          {onBack ? (
+            <button
+              type="button"
+              aria-label="Назад"
+              title="Назад"
+              disabled={busy}
+              onClick={onBack}
+              className="q-icon-button flex shrink-0 items-center justify-center text-[var(--q-text)]"
+            >
+              <BackIcon className="h-6 w-6" />
+            </button>
+          ) : null}
+          {percent !== null ? <ChatProgress value={percent / 100} /> : null}
+        </div>
       </header>
 
       <main

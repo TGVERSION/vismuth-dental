@@ -225,3 +225,12 @@
   inline, сводка, завершение; тестовые анкеты удалены. Health — 200.
 - Резервные копии: `/root/vismuth-backups/dental-sp12-round5-20261214T202430Z`,
   `/root/vismuth-backups/dental-sp12-r5b-20261214T202755Z`.
+
+## Возврат фоновой картинки на приветствии СП12 — 21.12.2026
+
+- Выпуск `dental-sp12-welcome-bg-20261221T164000Z` (frontend).
+- На `Sp12WelcomeScreen` возвращён тот же фон `/welcome-bg.webp` с градиентом,
+  что и у общей анкеты; заголовок, официальный текст и кнопка СП12 сохранены.
+- Проверка: фон загружается (`url(/welcome-bg.webp)`), экран выглядит как общая
+  анкета; health frontend/backend — 200; резервная копия
+  `/root/vismuth-backups/dental-sp12-welcome-bg-20261221T164000Z`.

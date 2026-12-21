@@ -773,6 +773,8 @@ export interface QuestionnaireStep {
     }[];
     /** sp12: пройденные шаги. */
     completed_steps?: string[];
+    /** sp12: отправка этого шага завершает анкету. */
+    final_step?: boolean;
     /** sp12: пациент из персональной ссылки. */
     patient?: {
       last_name: string;

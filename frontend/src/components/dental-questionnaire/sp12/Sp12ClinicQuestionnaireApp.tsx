@@ -12,8 +12,7 @@ import { Sp12QuestionnaireApp } from './Sp12QuestionnaireApp';
 /**
  * Общая ссылка стоматологической анкеты sp12 (`/q/d.{slug}`).
  * Приветствие — как у общей анкеты (фон, заголовок «На связи Ассистент врача»,
- * кнопка «Ответить»). Дальше пациент проходит вкладыш; ФИО и дата рождения
- * вводятся в конце, перед подтверждением.
+ * кнопка «Ответить»). Пациент заполняет анкету прямо перед приёмом.
  */
 export function Sp12ClinicQuestionnaireApp({
   slug,
@@ -51,6 +50,7 @@ export function Sp12ClinicQuestionnaireApp({
           ) : clinic ? (
             <WelcomeScreen
               clinic={clinic}
+              description="Заполните анкету на регистратуре перед приёмом. Ваши ответы помогут стоматологу оценить риски перед лечением."
               isStarting={flow.isStarting || flow.isResuming}
               error={flow.startError}
               onStart={() => void flow.start()}

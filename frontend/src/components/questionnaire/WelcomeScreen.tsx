@@ -10,6 +10,7 @@ interface WelcomeScreenProps {
   error: string | null;
   onStart: () => void;
   gastroEntry?: boolean;
+  description?: string;
 }
 
 export const WelcomeScreen = ({
@@ -18,6 +19,7 @@ export const WelcomeScreen = ({
   error,
   onStart,
   gastroEntry = false,
+  description,
 }: WelcomeScreenProps) => (
   <div
     className="q-screen flex min-h-[100dvh] flex-col bg-cover bg-center bg-no-repeat"
@@ -39,9 +41,9 @@ export const WelcomeScreen = ({
         </h1>
 
         <p className="mt-[20px] text-white text-[18px] text-medium">
-          {gastroEntry
+          {description ?? (gastroEntry
             ? 'Расскажите, что вас беспокоит, и запишите вопросы врачу, чтобы не забыть важное на приёме. Ответы будут доступны врачу после отправки.'
-            : 'Ответьте на несколько вопросов о том, что вас беспокоит, — врач заранее прочитает ответы и лучше подготовится к встрече с вами'}
+            : 'Ответьте на несколько вопросов о том, что вас беспокоит, — врач заранее прочитает ответы и лучше подготовится к встрече с вами')}
         </p>
 
         {error ? (

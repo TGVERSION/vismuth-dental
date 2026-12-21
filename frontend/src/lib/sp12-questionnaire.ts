@@ -246,8 +246,11 @@ export const sp12BackAnswer = (stepKey: string): QuestionnaireStepAnswer => ({
 });
 
 /** Последний шаг формы отправляет анкету, остальные ведут дальше. */
-export const sp12SubmitLabel = (step: QuestionnaireStep): string =>
-  step.step_key === 'sp12_confirm' ? 'Отправить анкету' : 'Далее';
+export const sp12SubmitLabel = (step: QuestionnaireStep, skipping = false): string => {
+  const finalStep = step.dental?.final_step || step.step_key === 'sp12_confirm';
+  if (skipping) return finalStep ? 'Пропустить и отправить' : 'Пропустить';
+  return finalStep ? 'Отправить анкету' : 'Далее';
+};
 
 // ---------------------------------------------------------------------------
 // Черновик
@@ -596,7 +599,7 @@ export const sp12ConsistencyProblems = (
     if (draft.allergy === 'yes' && sources.length === 0)
       field.allergy_sources = {
         kind: 'empty',
-        message: 'Выберите, на что была аллергия, или укажите «Не знаю»',
+        message: 'Выберите, на что была аллергия',
       };
     const details: [string, string, string][] = [
       ['other_drugs', 'allergy_other_drugs', 'Какие лекарства'],
@@ -627,7 +630,7 @@ export const sp12ConsistencyProblems = (
     detail.other_disease_text = 'Уточните, какие ещё заболевания';
 
   if (
-    stepKey === 'sp12_meds_2' &&
+    (stepKey === 'sp12_meds_2' || (stepKey === 'sp12_meds_1' && draft.takes_meds === 'yes')) &&
     selected('meds_other').includes('antidepressants') &&
     !text('meds_antidepressants_name')
   )

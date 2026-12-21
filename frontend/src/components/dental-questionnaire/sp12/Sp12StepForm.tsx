@@ -13,6 +13,8 @@ import {
   sp12PatientName,
   sp12StepFields,
   sp12SubmitLabel,
+  sp12ValueStrings,
+  sp12ValueText,
 } from '@/lib/sp12-questionnaire';
 import { useSp12Draft } from '@/hooks/useSp12Draft';
 import { DentalButton, DentalError } from '../DentalShell';
@@ -36,7 +38,7 @@ interface Props {
 
 /**
  * Шаг варианта `sp12`: поля приходят с сервера, ответ уходит плоской картой
- * `fields`. «Далее» неактивна, пока не заполнены обязательные видимые поля.
+ * `fields`. При незаполненных обязательных полях показываем ошибки на шаге.
  */
 export const Sp12StepForm = ({
   step,
@@ -50,34 +52,31 @@ export const Sp12StepForm = ({
   const { draft, setDraft, restored } = useSp12Draft(questionnaireId, step);
   const [showProblems, setShowProblems] = useState(false);
   const visible = fields.filter((field) => isSp12FieldVisible(field, draft));
-  // Чекбоксные экраны: пустой чекбокс — это «нет», поэтому «Далее» доступна
-  // сразу, без обязательного выбора.
-  const checkboxStep = [
-    'sp12_exam_year',
-    'sp12_lifestyle',
-    'sp12_meds_1',
-  ].includes(step.step_key);
-  const consistency = sp12ConsistencyProblems(step.step_key, draft);
-  const hasConsistencyProblems =
-    Object.keys(consistency.field).length > 0 ||
-    Object.keys(consistency.detail).length > 0;
-  const canSubmit =
-    !hasConsistencyProblems &&
-    (checkboxStep || sp12CanSubmit(fields, draft));
-  // Длинные списки «Сердце», «Кровь», «Дыхание и другое»: пока ничего не
-  // отмечено, главная кнопка сразу говорит «Ничего из этого нет» — не нужно
-  // листать до конца списка и искать этот пункт.
-  const noneFields = visible.filter(
-    (field) =>
-      field.kind === 'multi' &&
-      (field.options ?? []).some((option) => option.exclusive),
-  );
-  const noSelections = noneFields.every((field) => {
-    const selected = draft[field.key];
-    return !Array.isArray(selected) || selected.length === 0;
+  const busy = isSubmitting || !restored;
+  const roleField = fields.length === 1 && fields[0].key === 'filled_by' ? fields[0] : null;
+  const checkboxKeys = step.step_key === 'sp12_exam_year' ? ['exam_year']
+    : step.step_key === 'sp12_meds_1' ? ['takes_meds']
+    : step.step_key === 'sp12_lifestyle' ? ['smoking', 'alcohol', 'drugs'] : [];
+  const nextDraft = { ...draft };
+  for (const key of checkboxKeys) {
+    if (!nextDraft[key]) nextDraft[key] = 'no';
+  }
+  for (const field of visible) {
+    const none = field.kind === 'multi' && field.options?.find((option) => option.exclusive);
+    if (none && sp12ValueStrings(draft, field.key).length === 0) {
+      nextDraft[field.key] = [none.value];
+    }
+  }
+  const consistency = sp12ConsistencyProblems(step.step_key, nextDraft);
+  const canSubmit = sp12CanSubmit(fields, nextDraft) &&
+    Object.keys(consistency.field).length === 0 && Object.keys(consistency.detail).length === 0;
+  const hasAnswer = visible.some((field) => {
+    if (checkboxKeys.includes(field.key)) return draft[field.key] === 'yes';
+    if (field.kind === 'multi') return sp12ValueStrings(draft, field.key).length > 0;
+    return sp12ValueText(draft, field.key).trim() !== '';
   });
-  const quickNone = noneFields.length > 0 && noSelections;
-  const label = sp12SubmitLabel(step);
+  const skipping = canSubmit && !hasAnswer;
+  const label = sp12SubmitLabel(step, skipping);
   const patient = sp12Patient(step);
   const patientName = patient ? sp12PatientName(patient) : '';
   const hasPatientCard = Boolean(
@@ -97,31 +96,6 @@ export const Sp12StepForm = ({
           ?.scrollIntoView({ block: 'center' });
       }, 0);
       return;
-    }
-    const answer = buildSp12Answer(step.step_key, fields, draft);
-    if (checkboxStep) {
-      // Не отмечено = нет. Сервер ждёт явные yes/no на этих шагах.
-      const values = { ...(answer.fields ?? {}) };
-      if (step.step_key === 'sp12_exam_year' && !values.exam_year)
-        values.exam_year = 'no';
-      if (step.step_key === 'sp12_lifestyle') {
-        for (const key of ['smoking', 'alcohol', 'drugs']) {
-          if (!values[key]) values[key] = 'no';
-        }
-      }
-      if (step.step_key === 'sp12_meds_1' && !values.takes_meds)
-        values.takes_meds = 'no';
-      answer.fields = values;
-    }
-    onSubmit(answer);
-  };
-
-  const handleQuickNone = () => {
-    if (!restored || isSubmitting) return;
-    const nextDraft = { ...draft };
-    for (const field of noneFields) {
-      const none = (field.options ?? []).find((option) => option.exclusive);
-      if (none) nextDraft[field.key] = [none.value];
     }
     onSubmit(buildSp12Answer(step.step_key, fields, nextDraft));
   };
@@ -160,6 +134,7 @@ export const Sp12StepForm = ({
           draft={draft}
           setDraft={setDraft}
           disabled={isSubmitting || !restored}
+          detailProblems={showProblems ? consistency.detail : undefined}
         />
       ) : step.step_key === 'sp12_lifestyle' ? (
         <Sp12Lifestyle
@@ -168,11 +143,9 @@ export const Sp12StepForm = ({
           disabled={isSubmitting || !restored}
         />
       ) : (
-        visible.map((field) => {
+        !roleField && visible.map((field) => {
           const problem = sp12FieldProblem(field, draft);
           return (
-            // Пустые обязательные поля не ругаются заранее: кнопка «Далее»
-            // просто неактивна. Показываем только неверные значения (число, дата).
             <Sp12FieldControl
               key={field.key}
               field={field}
@@ -186,7 +159,7 @@ export const Sp12StepForm = ({
               disabled={isSubmitting || !restored}
               setDraft={setDraft}
               hideExclusive={
-                quickNone && (field.options ?? []).some((option) => option.exclusive)
+                skipping && (field.options ?? []).some((option) => option.exclusive)
               }
               detailProblems={showProblems ? consistency.detail : undefined}
             />
@@ -199,13 +172,18 @@ export const Sp12StepForm = ({
   const footer = (
     <>
       <DentalError message={error} />
-      {quickNone ? (
-        <DentalButton
-          onClick={handleQuickNone}
-          isBusy={isSubmitting || !restored}
-        >
-          Ничего из этого нет
-        </DentalButton>
+      {roleField ? (
+        roleField.options?.map((option) => (
+          <DentalButton
+            key={option.value}
+            onClick={() => {
+              if (!busy) onSubmit(buildSp12Answer(step.step_key, fields, { filled_by: option.value }));
+            }}
+            isBusy={busy}
+          >
+            {option.label}
+          </DentalButton>
+        ))
       ) : (
         <DentalButton
           onClick={handleNext}

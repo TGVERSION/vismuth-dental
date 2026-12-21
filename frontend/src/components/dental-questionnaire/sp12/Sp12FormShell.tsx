@@ -8,6 +8,7 @@ import { ChatProgress } from '@/components/questionnaire/ChatProgress';
 import { ClinicLogo } from '@/components/questionnaire/ClinicLogo';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
+import { DentalFormScrollHint } from '../DentalFormShell';
 
 interface Props {
   clinic: ClinicBranding;
@@ -33,6 +34,7 @@ export const Sp12FormShell = ({
   busy,
 }: Props) => {
   const mainRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const viewport = useVisualViewport();
   const isDesktop = useIsDesktop();
@@ -145,7 +147,7 @@ export const Sp12FormShell = ({
         aria-label="Раздел анкеты"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]"
       >
-        <div className="flex min-w-0 flex-col gap-5 pt-3">
+        <div ref={contentRef} className="flex min-w-0 flex-col gap-5 pt-3">
           <h1
             ref={headingRef}
             tabIndex={-1}
@@ -157,6 +159,7 @@ export const Sp12FormShell = ({
         </div>
       </main>
 
+      <DentalFormScrollHint mainRef={mainRef} contentRef={contentRef} />
       <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--q-surface)] bg-[var(--q-bg)] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
         {footer}
       </div>

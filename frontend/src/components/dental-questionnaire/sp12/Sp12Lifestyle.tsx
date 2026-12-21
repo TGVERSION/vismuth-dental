@@ -22,23 +22,20 @@ export const Sp12Lifestyle = ({ draft, setDraft, disabled }: Props) => {
   const alcohol = flag(draft, 'alcohol');
   const drugs = flag(draft, 'drugs');
 
-  const toggle = (key: string, on: string, off = 'no') =>
+  const toggle = (key: string) =>
     setDraft((current) => ({
       ...current,
-      [key]: flag(current, key) === on ? off : on,
+      [key]: flag(current, key) === 'yes' ? 'no' : 'yes',
     }));
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-[var(--q-muted)]">
-        Отметьте, что относится к вам. Если ничего из этого нет — оставьте пусто.
-      </p>
       <div className="overflow-hidden rounded-2xl bg-white">
         <div className="border-t border-[var(--ui-color-alabaster-500)] first:border-t-0">
           <DentalCheckbox
             checked={smoking === 'yes'}
             disabled={disabled}
-            onChange={() => toggle('smoking', 'yes')}
+            onChange={() => toggle('smoking')}
           >
             Курите
           </DentalCheckbox>
@@ -47,7 +44,7 @@ export const Sp12Lifestyle = ({ draft, setDraft, disabled }: Props) => {
           <DentalCheckbox
             checked={alcohol === 'yes'}
             disabled={disabled}
-            onChange={() => toggle('alcohol', 'yes')}
+            onChange={() => toggle('alcohol')}
           >
             Алкоголь регулярно
           </DentalCheckbox>
@@ -56,18 +53,9 @@ export const Sp12Lifestyle = ({ draft, setDraft, disabled }: Props) => {
           <DentalCheckbox
             checked={drugs === 'yes'}
             disabled={disabled}
-            onChange={() => toggle('drugs', 'yes', 'no')}
+            onChange={() => toggle('drugs')}
           >
             Наркотические средства
-          </DentalCheckbox>
-        </div>
-        <div className="border-t border-[var(--ui-color-alabaster-500)]">
-          <DentalCheckbox
-            checked={drugs === 'refuse'}
-            disabled={disabled}
-            onChange={() => toggle('drugs', 'refuse', 'no')}
-          >
-            Не хочу отвечать про наркотические средства
           </DentalCheckbox>
         </div>
       </div>

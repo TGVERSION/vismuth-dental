@@ -22,6 +22,7 @@ from app.schemas.questionnaire import (
 from app.services import questionnaire_invites as invites
 from app.services.clinic_access import clinic_to_read_fields
 from app.services.dental_sp12.flow import build_sp12_descriptor
+from app.services.dental_sp12.questions import CURRENT_VERSION
 from app.services.questionnaire_invites import SP12_TEST_BIRTH_DATE
 
 
@@ -98,7 +99,7 @@ def test_sp12_invite_snapshots_form_step_and_birth_date(monkeypatch):
     assert questionnaire.current_step == "sp12_about"
     assert questionnaire.dental_answers == {
         "variant": "sp12",
-        "version": 1,
+        "version": CURRENT_VERSION,
         "fields": {"birth_date": "1980-02-03"},
         "completed_steps": [],
         "revision": 0,

@@ -1,7 +1,7 @@
 'use client';
 
 import type { Sp12Field } from '@/api';
-import type { Sp12Draft } from '@/lib/sp12-questionnaire';
+import type { Sp12ConsistencyProblems, Sp12Draft } from '@/lib/sp12-questionnaire';
 import { DentalCheckbox } from '../DentalCheckbox';
 import { Sp12FieldControl, type Sp12DraftWriter } from './Sp12Field';
 
@@ -10,6 +10,7 @@ interface Props {
   draft: Sp12Draft;
   setDraft: Sp12DraftWriter;
   disabled: boolean;
+  detailProblems?: Sp12ConsistencyProblems['detail'];
 }
 
 /**
@@ -17,7 +18,7 @@ interface Props {
  * видит список групп препаратов и поле дозы; не отмечен — шаг про препараты
  * пропускается.
  */
-export const Sp12MedsStart = ({ fields, draft, setDraft, disabled }: Props) => {
+export const Sp12MedsStart = ({ fields, draft, setDraft, disabled, detailProblems }: Props) => {
   const checked = draft.takes_meds === 'yes';
   const details = fields.filter((field) => field.key !== 'takes_meds');
 
@@ -46,6 +47,7 @@ export const Sp12MedsStart = ({ fields, draft, setDraft, disabled }: Props) => {
               problem={null}
               disabled={disabled}
               setDraft={setDraft}
+              detailProblems={detailProblems}
             />
           ))
         : null}

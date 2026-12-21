@@ -6,16 +6,85 @@ from app.services.dental_sp12.flow import (
     Sp12AnswerError,
     Sp12ConflictError,
     apply_sp12_answer,
+    build_sp12_descriptor,
     editable_steps,
     sp12_answers,
     sp12_patient,
     sp12_route,
 )
-from app.services.dental_sp12.questions import FIRST_STEP
+from app.services.dental_sp12.questions import CURRENT_VERSION, FIRST_STEP
 from sp12_helpers import MINIMAL_FIELDS, RICH_ANSWERS, questionnaire, submit, walk
 
 
 # --- маршрут ---------------------------------------------------------------
+
+
+def current_questionnaire():
+    q = questionnaire()
+    q.dental_answers = {**q.dental_answers, "version": CURRENT_VERSION}
+    return q
+
+
+def test_current_route_submits_last_screen_and_stores_combined_medications():
+    q = current_questionnaire()
+    assert [field["key"] for field in build_sp12_descriptor(q).fields] == ["filled_by"]
+    steps = {
+        **MINIMAL_FIELDS,
+        "sp12_meds_1": {"takes_meds": "yes", "meds_other": ["antidepressants"]},
+    }
+    seen = []
+    while q.current_step != "done":
+        descriptor = build_sp12_descriptor(q)
+        step = descriptor.step_key
+        seen.append(step)
+        assert descriptor.dental["final_step"] is (step == "sp12_other")
+        if step == "sp12_meds_1":
+            assert "meds_other" in {field["key"] for field in descriptor.fields}
+            with pytest.raises(Sp12AnswerError, match="название антидепрессанта"):
+                submit(q, step, steps[step])
+            steps[step]["meds_antidepressants_name"] = "сертралин"
+        submit(q, step, steps[step])
+
+    assert "sp12_meds_2" not in seen
+    assert "sp12_confirm" not in seen
+    assert q.status == "completed"
+    assert q.dental_answers["fields"]["meds_antidepressants_name"] == "сертралин"
+    assert any("сертралин" in row["value"] for section in q.structured["sp12"]["sections"] for row in section["rows"])
+
+
+def test_current_route_opens_representative_details_and_clears_them_when_role_changes():
+    q = current_questionnaire()
+    submit(q, "sp12_about", {"filled_by": "representative"})
+    assert q.current_step == "sp12_representative"
+    submit(q, "sp12_representative", {
+        "representative_kind": "incapacitated",
+        "representative_name": "Анна Иванова",
+        "representative_relation": "опекун",
+    })
+    assert q.current_step == "sp12_exam_year"
+    submit(q, "sp12_exam_year", choice="form:back")
+    submit(q, "sp12_representative", choice="form:back")
+    submit(q, "sp12_about", {"filled_by": "patient"})
+    assert q.current_step == "sp12_exam_year"
+    assert "representative_name" not in sp12_answers(q).fields
+
+
+def test_current_options_match_paper_allergy_sources_and_hide_removed_choices():
+    q = current_questionnaire()
+    submit(q, "sp12_about", {"filled_by": "patient"})
+    submit(q, "sp12_exam_year", {"exam_year": "no"})
+    allergy, sources = build_sp12_descriptor(q).fields
+    assert [option["value"] for option in allergy["options"]] == ["no", "yes"]
+    assert [option["value"] for option in sources["options"]] == [
+        "penicillins", "other_drugs", "dental_anesthesia", "latex",
+        "antiseptic", "sulfites", "products_other",
+    ]
+    with pytest.raises(Sp12AnswerError):
+        submit(q, "sp12_allergy", {"allergy": "unknown"})
+    submit(q, "sp12_allergy", {"allergy": "no"})
+    submit(q, "sp12_dental_history", {"dental_history": "none"})
+    drugs = build_sp12_descriptor(q).fields[-1]
+    assert [option["value"] for option in drugs["options"]] == ["no", "yes"]
 
 
 def test_initial_route_is_minimal_eleven_steps():

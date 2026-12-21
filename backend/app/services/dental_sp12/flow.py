@@ -25,6 +25,8 @@ from ..questionnaire_step import StepDescriptor
 from .gender import infer_patient_sex
 from .questions import (
     BIRTH_DATE_KEY,
+    CURRENT_STEPS,
+    CURRENT_VERSION,
     FIRST_STEP,
     SP12,
     STEP_ABOUT,
@@ -32,6 +34,7 @@ from .questions import (
     STEP_CONFIRM,
     STEP_DONE,
     STEP_PATIENT,
+    STEP_REPRESENTATIVE,
     STEP_SEX,
     STEPS,
     Detail,
@@ -93,6 +96,7 @@ def sp12_answers(questionnaire: Any) -> Sp12Answers:
             revision = 0
         answers = Sp12Answers(
             fields=fields, completed_steps=completed, revision=revision,
+            version=CURRENT_VERSION if raw.get("version") == CURRENT_VERSION else 1,
             patient_name_known=bool(raw.get("patient_name_known", True)),
             patient_sex=raw.get("patient_sex") if raw.get("patient_sex") in {"male", "female"} else None,
             general_link=bool(raw.get("general_link", False)),
@@ -132,7 +136,10 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
     рождения для печати врач/регистратура берут из медкарты (персональная
     ссылка) или вписывают в бланк вручную (общая ссылка).
     """
-    route = [STEP_ABOUT, "sp12_exam_year", STEP_ALLERGY]
+    route = [STEP_ABOUT]
+    if answers.version >= CURRENT_VERSION and answers.fields.get("filled_by") == "representative":
+        route.append(STEP_REPRESENTATIVE)
+    route.extend(["sp12_exam_year", STEP_ALLERGY])
     # Ветка «аллергия» проверяется по ключу поля, а не по ключу шага.
     if answers.fields.get("allergy") in {"yes", "unknown"}:
         route.append("sp12_allergy_reaction")
@@ -146,7 +153,7 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
     if _women_applicable(answers):
         route.append("sp12_women")
     route.append("sp12_meds_1")
-    if answers.fields.get("takes_meds") == "yes":
+    if answers.version < CURRENT_VERSION and answers.fields.get("takes_meds") == "yes":
         route.append("sp12_meds_2")
     route.extend([
         "sp12_heart",
@@ -158,8 +165,13 @@ def sp12_route(answers: Sp12Answers) -> list[str]:
     # в карточке пациента почему-то нет имени.
     if not answers.general_link and not answers.patient_name_known:
         route.append(STEP_PATIENT)
-    route.append(STEP_CONFIRM)
+    if answers.version < CURRENT_VERSION:
+        route.append(STEP_CONFIRM)
     return route
+
+
+def steps_for(answers: Sp12Answers) -> dict[str, Step]:
+    return CURRENT_STEPS if answers.version >= CURRENT_VERSION else STEPS
 
 
 def editable_steps(questionnaire: Any, answers: Sp12Answers, current: str | None = None) -> list[str]:
@@ -369,7 +381,7 @@ def _validate_step(
     today: date,
 ) -> dict[str, Any]:
     """Проверяет ответ шага и возвращает нормализованные поля только этого шага."""
-    allowed = set(step_field_keys(step.key))
+    allowed = set(step_field_keys(step))
     foreign = set(submitted) - allowed
     if foreign:
         raise Sp12AnswerError(
@@ -378,14 +390,8 @@ def _validate_step(
     # Снимаем прежние вложенные уточнения этого шага: если пациент вернулся
     # назад и снял вариант, старый текст не должен остаться в ответах и на
     # печати. Заново вписанные уточнения добавятся ниже.
-    detail_keys = {
-        option.detail.key
-        for field in step.fields
-        for option in field.options
-        if option.detail is not None
-    }
     merged = {
-        **{key: value for key, value in previous_fields.items() if key not in detail_keys},
+        **{key: value for key, value in previous_fields.items() if key not in allowed},
         **{key: value for key, value in submitted.items() if key in allowed},
     }
     parsed: dict[str, Any] = {}
@@ -425,7 +431,7 @@ def _validate_consistency(
         sources = parsed.get("allergy_sources") or []
         if allergy == "yes" and not sources:
             raise Sp12AnswerError(
-                "Выберите, на что была аллергия, или вернитесь и укажите «Не знаю»",
+                "Выберите, на что была аллергия",
             )
         details = {
             "other_drugs": ("allergy_other_drugs", "Какие лекарства"),
@@ -447,27 +453,22 @@ def _validate_consistency(
         ):
             raise Sp12AnswerError("Уточните, какие ещё заболевания")
 
-    if step_key == "sp12_meds_2":
+    if step_key in {"sp12_meds_1", "sp12_meds_2"}:
         if "antidepressants" in (parsed.get("meds_other") or []) and not text(
             parsed.get("meds_antidepressants_name"),
         ):
             raise Sp12AnswerError("Укажите название антидепрессанта")
 
 
-def _missing_required(
-    fields: dict[str, Any],
-    patient_sex: str | None = None,
-    general_link: bool = False,
-) -> str | None:
+def _missing_required(answers: Sp12Answers) -> str | None:
     """Первое обязательное видимое поле без ответа — для финальной проверки."""
-    route = sp12_route(Sp12Answers(
-        fields=fields, patient_sex=patient_sex, general_link=general_link,
-    ))
-    for step_key in route:
+    fields = answers.fields
+    steps = steps_for(answers)
+    for step_key in sp12_route(answers):
         if step_key == STEP_SEX:
             # Пол хранится отдельно от плоской карты ответов и уже проверен.
             continue
-        step = STEPS[step_key]
+        step = steps[step_key]
         for field in step.fields:
             if not field.required or not field_visible(field, fields):
                 continue
@@ -476,7 +477,7 @@ def _missing_required(
     return None
 
 
-def _strip_hidden_fields(fields: dict[str, Any], route: list[str]) -> dict[str, Any]:
+def _strip_hidden_fields(fields: dict[str, Any], route: list[str], steps: dict[str, Step]) -> dict[str, Any]:
     """Оставляет только ответы, которые видны в актуальном маршруте.
 
     При смене ветки (например, «аллергия: нет») уточнения и зависимые поля
@@ -486,7 +487,7 @@ def _strip_hidden_fields(fields: dict[str, Any], route: list[str]) -> dict[str, 
     if BIRTH_DATE_KEY in fields:
         kept[BIRTH_DATE_KEY] = fields[BIRTH_DATE_KEY]
     for step_key in route:
-        step = STEPS[step_key]
+        step = steps[step_key]
         for field in step.fields:
             if not field_visible(field, fields):
                 continue
@@ -522,7 +523,7 @@ def apply_sp12_answer(
 ) -> Sp12Answers:
     """Проверяет ответ, сохраняет его в модель анкеты и ведёт по маршруту.
 
-    На последнем шаге (`sp12_confirm`) завершает анкету и собирает `structured`.
+    После последнего ответа завершает анкету и собирает `structured`.
     Ошибки — `Sp12AnswerError` (400) и `Sp12ConflictError` (409).
     """
     submitted = dict(fields or {})
@@ -557,20 +558,15 @@ def apply_sp12_answer(
     if choice:
         raise Sp12AnswerError("Действие недоступно на этом шаге")
 
-    step = STEPS[step_key]
+    steps = steps_for(previous)
+    step = steps[step_key]
     parsed = _validate_step(step, previous.fields, submitted, today)
-    # Вложенные уточнения шага заменяются целиком: снятый вариант не оставляет
-    # прежний текст ни в ответах, ни на печати.
-    detail_keys = {
-        option.detail.key
-        for field in step.fields
-        for option in field.options
-        if option.detail is not None
-    }
+    # Шаг заменяется целиком: снятый выбор не остаётся в ответах или на печати.
+    owned_keys = set(step_field_keys(step))
     merged = {
         key: value
         for key, value in previous.fields.items()
-        if key not in detail_keys
+        if key not in owned_keys
     }
     merged.update(parsed)
     name_known = previous.patient_name_known
@@ -597,6 +593,7 @@ def apply_sp12_answer(
                 questionnaire.patient_middle_name,
             )
     new_route = sp12_route(Sp12Answers(
+        version=previous.version,
         fields=merged,
         patient_name_known=name_known,
         patient_sex=patient_sex,
@@ -605,25 +602,14 @@ def apply_sp12_answer(
     completed_now = set(previous.completed_steps) | {step_key}
     completed_steps = [key for key in new_route if key in completed_now]
     answers = Sp12Answers(
-        fields=_strip_hidden_fields(merged, new_route),
+        version=previous.version,
+        fields=_strip_hidden_fields(merged, new_route, steps),
         completed_steps=completed_steps,
         revision=previous.revision + 1,
         patient_name_known=name_known,
         patient_sex=patient_sex,
         general_link=general_link,
     )
-
-    if step_key == STEP_CONFIRM:
-        missing = _missing_required(
-            answers.fields, answers.patient_sex, answers.general_link,
-        )
-        if missing:
-            raise Sp12AnswerError(f"Заполните обязательное поле «{missing}»")
-        if answers.fields.get("confirm") != "yes":
-            raise Sp12AnswerError("Подтвердите, что сведения верны")
-        answers = answers.model_copy(update={"completed_steps": new_route})
-        complete_sp12(questionnaire, answers, moment)
-        return answers
 
     if step_key in new_route:
         index = new_route.index(step_key)
@@ -640,6 +626,14 @@ def apply_sp12_answer(
             (key for key in new_route if key not in set(completed_steps)),
             STEP_DONE,
         )
+    if next_step == STEP_DONE:
+        next_step = next((key for key in new_route if key not in completed_now), STEP_DONE)
+    if step_key == STEP_CONFIRM or next_step == STEP_DONE:
+        missing = _missing_required(answers)
+        if missing:
+            raise Sp12AnswerError(f"Заполните обязательное поле «{missing}»")
+        complete_sp12(questionnaire, answers, moment)
+        return answers
     questionnaire.dental_answers = answers.model_dump()
     questionnaire.current_step = next_step
     return answers
@@ -748,6 +742,7 @@ def _dental_metadata(
             {"step_key": key, "label": step_title(key)} for key in editable
         ],
         "progress": _progress(current, route),
+        "final_step": current == route[-1],
         "patient": patient,
         "answers": {
             "fields": answers.fields,
@@ -784,7 +779,7 @@ def build_sp12_descriptor(questionnaire: Any) -> StepDescriptor:
         )
         questionnaire.current_step = missing
         current = missing
-    step = STEPS[current]
+    step = steps_for(answers)[current]
     editable = editable_steps(questionnaire, answers, current)
     review = None
     if current == STEP_CONFIRM:

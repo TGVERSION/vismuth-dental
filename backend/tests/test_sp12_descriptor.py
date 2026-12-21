@@ -6,7 +6,6 @@ from app.services.dental_sp12.flow import build_sp12_descriptor, sp12_answers
 from app.services.dental_sp12.questions import (
     ALLERGY_REACTION_QUESTION,
     CONSENT_TEXT,
-    DISEASES_INTRO,
     EXAM_YEAR_QUESTION,
     FIELDS,
 )
@@ -201,7 +200,7 @@ def test_confirm_step_carries_consent_text():
     assert field_map(descriptor)["confirm"]["required"] is True
 
 
-def test_heart_step_carries_diseases_intro_text():
+def test_heart_step_has_no_redundant_intro_text():
     q = questionnaire()
     submit(q, "sp12_about", {"filled_by": "patient"})
     submit(q, "sp12_exam_year", {"exam_year": "no"})
@@ -212,7 +211,7 @@ def test_heart_step_carries_diseases_intro_text():
     submit(q, "sp12_meds_1", {"takes_meds": "no"})
     descriptor = build_sp12_descriptor(q)
 
-    assert descriptor.text == DISEASES_INTRO
+    assert descriptor.text is None
 
 
 def test_dental_metadata_matches_contract_example():

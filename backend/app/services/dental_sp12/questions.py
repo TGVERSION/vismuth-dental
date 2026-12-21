@@ -12,12 +12,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 SP12 = "sp12"
+CURRENT_VERSION = 2
 
 STEP_ABOUT = "sp12_about"
+STEP_REPRESENTATIVE = "sp12_representative"
 STEP_PATIENT = "sp12_patient"
 STEP_SEX = "sp12_sex"
 STEP_EXAM_YEAR = "sp12_exam_year"
@@ -62,8 +64,7 @@ MEDS_DOSE_LABEL = "Препарат, доза, последний приём"
 MEDS_DOSE_HINT = (
     "Например: эликвис 5 мг, 2 раза в день, последний приём утром 09.12.2026"
 )
-EXAM_YEAR_DETAIL_HINT = "Например: кардиолог, городская больница № 2"
-DISEASES_INTRO = "Заболевания (есть или были). Отметьте всё, что относится к вам."
+EXAM_YEAR_DETAIL_HINT = "Например: кардиолог, ГКБ № 2"
 
 # Ключ, в котором хранится дата рождения пациента (из персональной ссылки).
 BIRTH_DATE_KEY = "birth_date"
@@ -161,7 +162,8 @@ PATIENT_STEP = Step(
 ABOUT_STEP = Step(
     key=STEP_ABOUT,
     title="Кто заполняет анкету",
-    fields=(        Field(
+    fields=(
+        Field(
             "filled_by", "single", "Заполняет", required=True,
             options=_options(
                 ("patient", "Пациент"),
@@ -196,6 +198,12 @@ ABOUT_STEP = Step(
     ),
 )
 
+REPRESENTATIVE_STEP = Step(
+    key=STEP_REPRESENTATIVE,
+    title="Данные законного представителя",
+    fields=ABOUT_STEP.fields[1:],
+)
+
 EXAM_YEAR_STEP = Step(
     key=STEP_EXAM_YEAR,
     title="Наблюдение у врача",
@@ -206,7 +214,7 @@ EXAM_YEAR_STEP = Step(
         ),
         _text(
             "exam_year_detail", "У какого врача наблюдаетесь или где лечились",
-            placeholder="Например: кардиолог, городская больница № 2",
+            placeholder=EXAM_YEAR_DETAIL_HINT,
             visible_if=("exam_year", ("yes",)),
         ),
     ),
@@ -364,7 +372,6 @@ MEDS_2_STEP = Step(
 HEART_STEP = Step(
     key=STEP_HEART,
     title="Заболевания: сердце и сосуды",
-    text=DISEASES_INTRO,
     fields=(
         Field(
             "heart", "multi", "Сердце и сосуды", required=True,
@@ -395,7 +402,6 @@ HEART_STEP = Step(
 BLOOD_STEP = Step(
     key=STEP_BLOOD,
     title="Заболевания: кровь и обмен веществ",
-    text=DISEASES_INTRO,
     fields=(
         Field(
             "blood", "multi", "Кровь и обмен веществ", required=True,
@@ -424,7 +430,6 @@ BLOOD_STEP = Step(
 OTHER_STEP = Step(
     key=STEP_OTHER,
     title="Заболевания: дыхание и другое",
-    text=DISEASES_INTRO,
     fields=(
         Field(
             "breathing", "multi", "Дыхание", required=True,
@@ -480,6 +485,7 @@ CONFIRM_STEP = Step(
 ALL_STEPS: tuple[Step, ...] = (
     PATIENT_STEP,
     ABOUT_STEP,
+    REPRESENTATIVE_STEP,
     EXAM_YEAR_STEP,
     ALLERGY_STEP,
     ALLERGY_REACTION_STEP,
@@ -496,6 +502,23 @@ ALL_STEPS: tuple[Step, ...] = (
 )
 
 STEPS: dict[str, Step] = {step.key: step for step in ALL_STEPS}
+
+CURRENT_STEPS = {
+    **STEPS,
+    STEP_ABOUT: replace(ABOUT_STEP, fields=ABOUT_STEP.fields[:1]),
+    STEP_ALLERGY: replace(ALLERGY_STEP, fields=(
+        replace(ALLERGY_STEP.fields[0], options=_options(("no", "Нет"), ("yes", "Да"))),
+        replace(ALLERGY_STEP.fields[1], visible_if=("allergy", ("yes",))),
+    )),
+    STEP_LIFESTYLE: replace(LIFESTYLE_STEP, fields=(
+        *LIFESTYLE_STEP.fields[:2],
+        replace(LIFESTYLE_STEP.fields[2], options=_options(("no", "Нет"), ("yes", "Да"))),
+    )),
+    STEP_MEDS_1: replace(MEDS_1_STEP, fields=(
+        *MEDS_1_STEP.fields,
+        replace(MEDS_2_STEP.fields[0], label="Другие лекарства", visible_if=("takes_meds", ("yes",))),
+    )),
+}
 
 # Все поля (и вложенные уточнения) по ключу — для проверок и подписей.
 FIELDS: dict[str, Field] = {}
@@ -539,9 +562,8 @@ def option_label(field_key: str, value: str) -> str:
     return value
 
 
-def step_field_keys(step_key: str) -> tuple[str, ...]:
+def step_field_keys(step: Step) -> tuple[str, ...]:
     """Ключи, которые принадлежат шагу: его поля и их вложенные уточнения."""
-    step = STEPS[step_key]
     keys: list[str] = []
     for field in step.fields:
         keys.append(field.key)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { QuestionnaireStep } from '@/api';
 import { dentalFormStage, dentalProgress } from '@/lib/dental-questionnaire';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
@@ -24,9 +24,7 @@ export const DentalFormShell = ({
 }: Props) => {
   const mainRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [moreBelow, setMoreBelow] = useState(false);
   const stage = dentalFormStage(step);
   const progress = dentalProgress(step) ?? { current: stage.current, total: 4 };
   const percent =
@@ -68,28 +66,6 @@ export const DentalFormShell = ({
     return () => {
       observer.disconnect();
       main.removeEventListener('focusin', revealFocused);
-    };
-  }, [step.step_key]);
-
-  useEffect(() => {
-    const main = mainRef.current;
-    const content = contentRef.current;
-    const end = endRef.current;
-    if (!main || !content || !end) return;
-    const measure = () => {
-      setMoreBelow(
-        end.getBoundingClientRect().bottom >
-          main.getBoundingClientRect().bottom + 2,
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(main);
-    observer.observe(content);
-    main.addEventListener('scroll', measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      main.removeEventListener('scroll', measure);
     };
   }, [step.step_key]);
 
@@ -176,18 +152,51 @@ export const DentalFormShell = ({
             </h1>
           </div>
           {children}
-          <div ref={endRef} data-dental-fields-end aria-hidden="true" />
         </div>
       </main>
-      <div
-        className={`pointer-events-none shrink-0 bg-[var(--q-bg)] px-4 py-2 text-center text-sm text-[var(--q-muted)] ${moreBelow ? '' : 'hidden'}`}
-        role="status"
-      >
-        <span aria-hidden="true">↓ </span>Ниже ещё есть пункты
-      </div>
+      <DentalFormScrollHint mainRef={mainRef} contentRef={contentRef} />
       <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--q-surface)] bg-[var(--q-bg)] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
         {footer}
       </div>
+    </div>
+  );
+};
+
+export const DentalFormScrollHint = ({
+  mainRef,
+  contentRef,
+}: {
+  mainRef: RefObject<HTMLElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
+}) => {
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    const content = contentRef.current;
+    if (!main || !content) return;
+    const measure = () => {
+      setMoreBelow(
+        content.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom + 2,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    observer.observe(content);
+    main.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      main.removeEventListener('scroll', measure);
+    };
+  }, [mainRef, contentRef]);
+
+  return (
+    <div
+      className={`pointer-events-none shrink-0 bg-[var(--q-bg)] px-4 py-2 text-center text-sm text-[var(--q-muted)] ${moreBelow ? '' : 'hidden'}`}
+      role="status"
+    >
+      <span aria-hidden="true">↓ </span>Ниже ещё есть пункты
     </div>
   );
 };

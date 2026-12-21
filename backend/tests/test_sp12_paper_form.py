@@ -13,7 +13,6 @@ from app.services.dental_sp12.paper_form import build_sp12_paper_form
 from app.services.dental_sp12.questions import (
     CONSENT_TEXT,
     DENTAL_HISTORY_TEXT,
-    DISEASES_INTRO,
     EXAM_YEAR_QUESTION,
     PAPER_CLINIC,
     PAPER_SUBTITLE,
@@ -394,7 +393,3 @@ def test_item_counts_cover_all_file_options():
     assert len(blocks["other"]["breathing"]) == 3
     assert len(blocks["other"]["diseases"]) == 13
     assert 7 + 4 + 3 + 5 + 4 + 12 + 9 + 3 + 13 == 60
-
-
-def test_diseases_intro_text_is_available_for_the_header_of_section_7():
-    assert DISEASES_INTRO == "Заболевания (есть или были). Отметьте всё, что относится к вам."

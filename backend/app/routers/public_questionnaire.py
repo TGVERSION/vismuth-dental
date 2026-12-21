@@ -46,7 +46,8 @@ from ..services.questionnaire_invites import find_by_invite_token, is_invite_exp
 from ..services.questionnaire_process import schedule_processing
 from ..services.gastro_questionnaire import run_gastro_clarification
 from ..services.dental_sp12.flow import Sp12Answers
-from ..services.dental_sp12.questions import STEP_ABOUT, STEP_PATIENT
+from ..services.dental_sp12.questions import CURRENT_VERSION as SP12_CURRENT_VERSION
+from ..services.dental_sp12.questions import STEP_ABOUT
 
 router = APIRouter(prefix="/public", tags=["public-questionnaire"])
 
@@ -362,8 +363,7 @@ async def create_questionnaire(
     await check_ip_limit(_client_ip(request))
 
     if general_dental:
-        # Общая ссылка sp12: пациент сам вводит ФИО и дату рождения на первом
-        # шаге, остальное ведёт обычный сценарий вкладыша.
+        # Общая ссылка sp12 открывает вкладыш без данных пациента из медкарты.
         raw_token = secrets.token_urlsafe(32)
         questionnaire = Questionnaire(
             clinic_id=clinic.id,
@@ -375,7 +375,7 @@ async def create_questionnaire(
             device_id_hash=hash_device_id(x_device_id),
             ip_hash=hash_ip(_client_ip(request)),
             dental_answers=Sp12Answers(
-                patient_name_known=False, general_link=True,
+                version=SP12_CURRENT_VERSION, patient_name_known=False, general_link=True,
             ).model_dump(),
         )
         db.add(questionnaire)

@@ -542,37 +542,32 @@ def test_removed_detail_is_cleared_from_answers_and_print():
     assert source["selected"] is False
 
 
-def test_public_link_starts_with_patient_step_then_official_flow():
-    """Общая ссылка: сначала ФИО и дата рождения, затем вкладыш."""
+def test_general_link_does_not_ask_patient_name_or_birth_date():
+    """Общая ссылка СП12: ФИО и дата рождения пациента не запрашиваются."""
     q = questionnaire(
-        current_step="sp12_patient",
+        patient_last_name=None,
+        patient_first_name=None,
+        patient_middle_name=None,
         dental_answers={
             "variant": "sp12", "version": 1, "fields": {}, "completed_steps": [],
-            "revision": 0, "patient_name_known": False,
+            "revision": 0, "patient_name_known": False, "general_link": True,
         },
     )
     route = sp12_route(sp12_answers(q))
     assert route[0] == "sp12_about"
-    assert route[-2] == "sp12_patient"
+    assert "sp12_patient" not in route
     assert route[-1] == "sp12_confirm"
 
-    submit(q, "sp12_patient", {
-        "patient_last_name": "Петров", "patient_first_name": "Иван",
-        "patient_middle_name": "Сергеевич", "birth_date": "1990-01-01",
-    })
-
-    saved = sp12_answers(q)
-    assert saved.patient_name_known is True
-    assert saved.fields["birth_date"] == "1990-01-01"
-    assert q.patient_last_name == "Петров"
-    assert q.patient_first_name == "Иван"
-    assert q.current_step == "sp12_about"
-    assert "sp12_patient" not in sp12_route(saved)
-
     walk(q)
+    saved = sp12_answers(q)
+    assert "birth_date" not in saved.fields
+    assert q.patient_last_name is None
     patient = q.structured["sp12_paper_form"]["patient"]
-    assert patient["last_name"] == "Петров"
-    assert patient["birth_date"] == "1990-01-01"
+    assert patient["last_name"] == ""
+    assert patient["birth_date"] == ""
+    about = q.structured["sp12"]["sections"][0]
+    assert about["title"] == "Кто заполняет анкету"
+    assert all(row["label"] not in {"ФИО", "Дата рождения"} for row in about["rows"])
 
 
 def test_male_patient_skips_women_step():
@@ -664,7 +659,7 @@ def test_future_birth_date_is_rejected():
         })
 
 
-def test_general_link_can_edit_sex_and_patient_via_back():
+def test_general_link_can_edit_sex_via_back():
     def anonymous():
         return questionnaire(
             patient_last_name=None,
@@ -672,7 +667,7 @@ def test_general_link_can_edit_sex_and_patient_via_back():
             patient_middle_name=None,
             dental_answers={
                 "variant": "sp12", "version": 1,
-                "fields": {"birth_date": "1990-01-01"},
+                "fields": {},
                 "completed_steps": [], "revision": 0,
                 "patient_name_known": False, "general_link": True,
             },
@@ -689,23 +684,9 @@ def test_general_link_can_edit_sex_and_patient_via_back():
     submit(q, "sp12_sex", {"patient_sex": "female"})
     assert q.current_step == "sp12_women"
 
-    # ФИО: после ввода шаг остаётся в маршруте, «Назад» с подтверждения — к ФИО.
-    q = anonymous()
-    while q.current_step != "sp12_patient":
-        submit(q, q.current_step, MINIMAL_FIELDS[q.current_step])
-    submit(q, "sp12_patient", {
-        "patient_last_name": "Иванов", "patient_first_name": "Иван",
-        "patient_middle_name": "Иванович", "birth_date": "1990-01-01",
-    })
-    assert q.current_step == "sp12_confirm"
-    submit(q, "sp12_confirm", choice="form:back")
-    assert q.current_step == "sp12_patient"
-    submit(q, "sp12_patient", {
-        "patient_last_name": "Петров", "patient_first_name": "Иван",
-        "patient_middle_name": "Иванович", "birth_date": "1990-01-01",
-    })
-    assert q.patient_last_name == "Петров"
-    assert q.current_step == "sp12_confirm"
+    # ФИО/дата рождения в общей ссылке не спрашиваются; «Назад» с подтверждения
+    # ведёт к последнему разделу, а не к шагу данных пациента.
+    assert "sp12_patient" not in sp12_route(sp12_answers(q))
 
 
 def test_selected_details_must_be_filled():

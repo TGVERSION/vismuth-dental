@@ -674,7 +674,7 @@ const Sp12PageContinuation = ({ sheet }: { sheet: Sp12Sheet }) => {
     <section className="sp12-page sp12-page--flow sp12-cont">
       <h2>{form.header.title} — продолжение</h2>
       <p>
-        Пациент: <b>{sp12PatientName(form)}</b>. Дата рождения:{' '}
+        Пациент: <b>{sp12PatientName(form) || 'не указан'}</b>. Дата рождения:{' '}
         {formatPaperDate(form.patient.birth_date) || 'не указана'}.
       </p>
       <p>Полные ответы к отмеченным на основном листе пунктам:</p>

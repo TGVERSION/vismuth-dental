@@ -280,7 +280,9 @@ def sp12_sections(fields: dict[str, Any], patient: dict[str, Any], today: date) 
         if rows:
             sections.append({"id": section_id, "title": title, "rows": rows})
 
-    add("about", "Пациент", _about_rows(fields, patient, today))
+    about_rows = _about_rows(fields, patient, today)
+    has_patient_rows = any(row["label"] in {"ФИО", "Дата рождения"} for row in about_rows)
+    add("about", "Пациент" if has_patient_rows else "Кто заполняет анкету", about_rows)
     add("exam_year", "1. Наблюдение у врача", _exam_year_rows(fields))
     add("allergy", "2. Аллергия", _allergy_rows(fields))
     add("dental_history", "3. Лечение у стоматолога раньше", _dental_history_rows(fields))

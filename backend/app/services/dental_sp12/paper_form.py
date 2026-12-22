@@ -58,6 +58,7 @@ _SOURCE_SHORT_TEXTS: dict[str, str] = {
     "products_other": "Продукты, другое",
 }
 _HEART_SHORT_TEXTS: dict[str, str] = {
+    "low_pressure": "Пониженное",
     "heart_attack": "Инфаркт",
     "stroke": "Инсульт",
     "heart_surgery": "Операция на сердце (шунтирование, стенты)",
@@ -233,7 +234,7 @@ def _heart_block(fields: dict[str, Any]) -> dict[str, Any]:
         else:
             items.append({
                 "value": option.value,
-                "text": option.label,
+                "text": _HEART_SHORT_TEXTS.get(option.value, option.label),
                 "selected": _selected(fields, "heart", option.value),
                 "detail": "",
             })

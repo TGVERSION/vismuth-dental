@@ -72,11 +72,17 @@ export const Sp12StepForm = ({
     Object.keys(consistency.field).length === 0 && Object.keys(consistency.detail).length === 0;
   const hasAnswer = visible.some((field) => {
     if (checkboxKeys.includes(field.key)) return draft[field.key] === 'yes';
-    if (field.kind === 'multi') return sp12ValueStrings(draft, field.key).length > 0;
+    if (field.kind === 'multi') {
+      const selected = sp12ValueStrings(draft, field.key);
+      return field.options?.some((option) => !option.exclusive && selected.includes(option.value));
+    }
     return sp12ValueText(draft, field.key).trim() !== '';
   });
   const skipping = canSubmit && !hasAnswer;
-  const label = sp12SubmitLabel(step, skipping);
+  const noneOption = skipping
+    ? visible.flatMap((field) => field.options ?? []).find((option) => option.exclusive)
+    : undefined;
+  const label = noneOption?.label ?? sp12SubmitLabel(step, skipping);
   const patient = sp12Patient(step);
   const patientName = patient ? sp12PatientName(patient) : '';
   const hasPatientCard = Boolean(
@@ -158,9 +164,7 @@ export const Sp12StepForm = ({
               }
               disabled={isSubmitting || !restored}
               setDraft={setDraft}
-              hideExclusive={
-                skipping && (field.options ?? []).some((option) => option.exclusive)
-              }
+              hideExclusive
               detailProblems={showProblems ? consistency.detail : undefined}
             />
           );
@@ -172,6 +176,9 @@ export const Sp12StepForm = ({
   const footer = (
     <>
       <DentalError message={error} />
+      {noneOption && step.dental?.final_step ? (
+        <p className="text-center text-sm text-[var(--q-muted)]">Анкета будет отправлена врачу</p>
+      ) : null}
       {roleField ? (
         roleField.options?.map((option) => (
           <DentalButton

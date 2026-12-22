@@ -17,6 +17,7 @@ import {
   type Sp12Problem,
 } from '@/lib/sp12-questionnaire';
 import { toDateInputValue } from '@/lib/questionnaire';
+import { maskDateNumericInput } from '@/lib/calendar';
 import { Sp12OptionList } from './Sp12OptionList';
 
 /** Запись черновика: значение или функция от текущего черновика. */
@@ -56,6 +57,7 @@ const Sp12DetailField = ({
   const text = sp12ValueText(draft, detail.key);
   const selected = sp12ValueStrings(draft, detail.key);
   const label = detail.label ?? detail.placeholder ?? 'Уточнение';
+  const isDateDetail = detail.kind === 'text' && detail.key.endsWith('_when');
 
   return (
     <div className="ml-4 flex min-w-0 flex-col gap-2 border-l-2 border-[var(--ui-color-alabaster-500)] pb-3 pl-3">
@@ -65,16 +67,30 @@ const Sp12DetailField = ({
       {detail.kind === 'text' ? (
         <input
           type="text"
+          inputMode={isDateDetail ? 'numeric' : undefined}
           value={text}
           disabled={disabled}
           aria-label={label}
-          placeholder={detail.placeholder ?? ''}
-          maxLength={SP12_TEXT_MAX_LENGTH}
-          onChange={(event) =>
+          placeholder={isDateDetail ? 'ДД.ММ.ГГГГ' : (detail.placeholder ?? '')}
+          maxLength={isDateDetail ? undefined : SP12_TEXT_MAX_LENGTH}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            if (isDateDetail) {
+              const { text: masked, cursor } = maskDateNumericInput(
+                input.value,
+                input.selectionStart ?? input.value.length,
+                (event.nativeEvent as InputEvent).inputType === 'deleteContentForward',
+              );
+              if (input.value !== masked) {
+                input.value = masked;
+                input.setSelectionRange(cursor, cursor);
+              }
+            }
+            const value = input.value;
             setDraft((current) =>
-              setSp12DetailText(current, detail, event.target.value),
-            )
-          }
+              setSp12DetailText(current, detail, value),
+            );
+          }}
           className={FIELD_INPUT_CLASS}
         />
       ) : (

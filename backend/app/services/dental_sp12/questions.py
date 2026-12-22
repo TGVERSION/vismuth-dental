@@ -378,7 +378,7 @@ HEART_STEP = Step(
             options=(
                 *_options(
                     ("high_pressure", "Повышенное давление"),
-                    ("low_pressure", "Пониженное"),
+                    ("low_pressure", "Пониженное давление"),
                     ("angina", "Стенокардия, ИБС"),
                     ("arrhythmia", "Аритмия, приступы сердцебиения"),
                     ("heart_attack", "Инфаркт", Detail(
